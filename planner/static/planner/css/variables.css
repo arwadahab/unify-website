@@ -1,0 +1,45 @@
+﻿:root {
+  --primary: #5c1010;
+  --primary-dark: #3b0a0a;
+  --primary-light: #f7e9e9;
+  --bg: #f3f6f3;
+  --surface: #ffffff;
+  --text: #1f2937;
+  --text-muted: #6b7280;
+  --border: #d9e0da;
+  --nav-bg: #3b0a0a;
+  --active-bg: #7a1414;
+  --status-high: #b42318;
+  --status-high-bg: #fee4e2;
+  --status-medium: #92400e;
+  --status-medium-bg: #fef3c7;
+  --status-low: #4b5563;
+  --status-low-bg: #f1f4f8;
+
+  --color-primary: var(--primary);
+  --color-primary-dark: var(--primary-dark);
+  --color-primary-light: var(--primary-light);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-subtle: #6b7280;
+  --color-border: var(--border);
+  --color-background: var(--bg);
+  --color-white: var(--surface);
+  --color-red: var(--status-high);
+  --color-red-light: var(--status-high-bg);
+  --color-yellow: var(--status-medium);
+  --color-yellow-light: var(--status-medium-bg);
+  --color-green: #16a34a;
+  --font-main: "Inter", system-ui, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-card: 0 2px 10px rgba(31, 41, 55, .04);
+}

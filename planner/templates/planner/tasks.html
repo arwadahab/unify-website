@@ -1,0 +1,16 @@
+<h1>My tasks</h1>
+
+<!-- csrf_token is required in every Django form that sends data -->
+<form method="post">
+  {% csrf_token %}
+  <input type="text" name="title" placeholder="Add a task" required>
+  <button type="submit">Add</button>
+</form>
+
+<ul>
+  {% for task in tasks %}
+    <li>{{ task.title }}</li>
+  {% empty %}
+    <li>No tasks yet</li>
+  {% endfor %}
+</ul>

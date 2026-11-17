@@ -1,0 +1,11 @@
+{% extends 'planner/base.html' %}
+{% load static %}
+{% block content %}
+<div class="page-intro"><div><h1>Good to see you, {{ user.get_full_name|default:user.username }}</h1><p>Here’s what’s happening with your studies today.</p></div><div class="date-card"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i><div><strong>{% now "l" %}</strong><span>{% now "F j" %}</span></div></div></div>
+<div class="dashboard-grid">
+  <section class="card"><header class="card-header"><h2>Today's lectures</h2><a class="card-link" href="{% url 'schedule' %}">View schedule <i class="fa-solid fa-chevron-right"></i></a></header><ul class="lecture-list"><li class="lecture-row">Your schedule will appear here.</li></ul></section>
+  <section class="card gpa-card"><div class="gpa-top"><span>Current GPA</span></div><div class="gpa-number">—</div><a class="card-link" href="{% url 'gpa' %}">View GPA calculator <i class="fa-solid fa-chevron-right"></i></a></section>
+  <section class="card"><header class="card-header"><h2>Upcoming deadlines</h2><a class="card-link" href="{% url 'assignments' %}">View all <i class="fa-solid fa-chevron-right"></i></a></header><ul class="deadline-list"><li class="deadline-row">Your deadlines will appear here.</li></ul></section>
+  <section class="card"><header class="card-header"><h2>Pending tasks</h2><a class="card-link" href="{% url 'todo' %}">View all <i class="fa-solid fa-chevron-right"></i></a></header><ul class="task-list">{% for task in pending_tasks %}<li class="task-row"><span class="item-copy"><span class="item-title">{{ task.title }}</span></span><span class="badge {% if task.priority == 'high' %}red{% elif task.priority == 'medium' %}yellow{% else %}gray{% endif %}">{{ task.get_priority_display }}</span></li>{% empty %}<li class="task-row">No pending tasks.</li>{% endfor %}</ul></section>
+</div>
+{% endblock %}
