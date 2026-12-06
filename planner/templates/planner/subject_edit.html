@@ -1,0 +1,9 @@
+{% extends 'planner/base.html' %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}">{% endblock %}
+{% block content %}
+<section class="subject-edit-page">
+  <a class="subject-back-link" href="{% url 'subject_detail' subject.id %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to subject</a>
+  {% include 'planner/_subject_edit_form.html' %}
+</section>
+{% endblock %}

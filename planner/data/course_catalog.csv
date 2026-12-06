@@ -1,0 +1,156 @@
+department,term_order,term_name,semester_no,level,elective_slot,kind,code,name,credits
+ELCN,1,Semester 1,1,Level Zero,,required,CMPN010,Program Design and Computer Languages,4
+ELCN,1,Semester 1,1,Level Zero,,required,GENN041,Contemporary Social Issues,2
+ELCN,1,Semester 1,1,Level Zero,,required,MNFN001,Engineering Graphics-1,2
+ELCN,1,Semester 1,1,Level Zero,,required,GENN043,History of Engineering and Technology,2
+ELCN,1,Semester 1,1,Level Zero,,required,MECN001,Mechanics -1,2
+ELCN,1,Semester 1,1,Level Zero,,required,MTHN001,Mathematics -1 (Algebra and Calculus),3
+ELCN,1,Semester 1,1,Level Zero,,required,PHYN001,Physics -1,3
+ELCN,2,Semester 2,2,Level Zero,,required,CHEN001,Chemistry,3
+ELCN,2,Semester 2,2,Level Zero,,required,MNFN002,Engineering Graphics-2,2
+ELCN,2,Semester 2,2,Level Zero,,required,GENN042,English Language,2
+ELCN,2,Semester 2,2,Level Zero,,required,MECN002,Mechanics-2,2
+ELCN,2,Semester 2,2,Level Zero,,required,MTHN002,Mathematics -2 (Integration and Analytic Geometry),3
+ELCN,2,Semester 2,2,Level Zero,,required,PHYN002,Physics-2,3
+ELCN,2,Semester 2,2,Level Zero,,required,MNFN003,Principles of Production Engineering,3
+ELCN,3,Summer training 1,,Level Zero,,training,ELCN060,Summer Training-1,0
+ELCN,4,Semester 3,3,Level One,,required,ELCN111,Electrical Circuit Analysis-1,3
+ELCN,4,Semester 3,3,Level One,,required,CMPN111,Logic Circuits Design-1,4
+ELCN,4,Semester 3,3,Level One,,required,ELCN114,Modern Theory of Solids,2
+ELCN,4,Semester 3,3,Level One,,required,GENN141,Presentation Skills,2
+ELCN,4,Semester 3,3,Level One,,required,MTHN103,Mathematics -3 (Differential Equations and Transforms),3
+ELCN,4,Semester 3,3,Level One,,required,ENGN311,Engineering Economy,2
+ELCN,5,Semester 4,4,Level One,,required,CMPN110,Data Structures and Algorithms,3
+ELCN,5,Semester 4,4,Level One,,required,ELCN112,Electrical Circuit Analysis-2,3
+ELCN,5,Semester 4,4,Level One,,required,ELCN113,Electrical Measurements,3
+ELCN,5,Semester 4,4,Level One,,required,GENN142,Technical Report Writing,2
+ELCN,5,Semester 4,4,Level One,,required,MTHN104,Mathematics -4 (Advanced Calculus),3
+ELCN,5,Semester 4,4,Level One,,required,ELCN115,Semiconductors for Microelectronics,2
+ELCN,6,Summer training 2,,Level One,,training,ELCN160,Summer Training-2,0
+ELCN,7,Semester 5,5,Level Two,,required,GENN341,Project Management,2
+ELCN,7,Semester 5,5,Level Two,,required,ELCN210,Control-1 (Principles of Automatic Control),4
+ELCN,7,Semester 5,5,Level Two,,required,ELCN212,Microelectronic Circuits-1,3
+ELCN,7,Semester 5,5,Level Two,,required,CMPN210,Engineering Computer Applications,3
+ELCN,7,Semester 5,5,Level Two,,required,MTHN207,Mathematics -7 (Introduction to Probab. & Statistics),2
+ELCN,7,Semester 5,5,Level Two,,required,ELCN211,Signal Analysis,3
+ELCN,8,Semester 6,6,Level Two,,required,ELCN214,Electronic Measurements,3
+ELCN,8,Semester 6,6,Level Two,,required,ELCN218,Electrical Power Engineering,3
+ELCN,8,Semester 6,6,Level Two,,required,ELCN215,Communications -1,3
+ELCN,8,Semester 6,6,Level Two,,required,ELCN213,Microelectronic Circuit-2,3
+ELCN,8,Semester 6,6,Level Two,,required,MTHN208,Mathematics -8 (Complex Analysis and P.D.E),2
+ELCN,8,Semester 6,6,Level Two,,required,ELCN261,Seminar,1
+ELCN,8,Semester 6,6,Level Two,,required,ENGN213,Advanced Computer Systems Implementation,3
+ELCN,9,Industrial training 1,,Level Two,,training,ELCN260,Industrial Training -1,0
+ELCN,10,Semester 7,7,Level Three,,required,ELCN321,Communications-2,4
+ELCN,10,Semester 7,7,Level Three,,required,ELCN323,Electromagnetic Field Theory,3
+ELCN,10,Semester 7,7,Level Three,,required,CMPN310,Microprocessor Based Systems,3
+ELCN,10,Semester 7,7,Level Three,,required,ELCN361,Project-1,2
+ELCN,10,Semester 7,7,Level Three,,required,ENGN312,Engineering Laws and Professional ethics,2
+ELCN,10,Semester 7,7,Level Three,Elective 1,elective,GENN351,Technical English,2
+ELCN,10,Semester 7,7,Level Three,Elective 1,elective,GENN352,Risk Management,2
+ELCN,10,Semester 7,7,Level Three,Elective 1,elective,GENN353,Industrial Psychology,2
+ELCN,11,Semester 8,8,Level Three,,required,ELCN320,Control-2 (Digital and PLC Control),4
+ELCN,11,Semester 8,8,Level Three,,required,ELCN324,Microwave Engineering,4
+ELCN,11,Semester 8,8,Level Three,Elective 3,elective,ELCN331,Very Large Scale Integrated Systems,3
+ELCN,11,Semester 8,8,Level Three,Elective 3,elective,ELCN332,VHDL,3
+ELCN,11,Semester 8,8,Level Three,Elective 3,elective,ELCN335,Modern Telephone Central Offices,3
+ELCN,11,Semester 8,8,Level Three,Elective 4,elective,ELCN333,Radar Systems and Remote Sensing,3
+ELCN,11,Semester 8,8,Level Three,Elective 4,elective,ELCN334,Advanced Topics in Communications,3
+ELCN,11,Semester 8,8,Level Three,Elective 4,elective,CMPN321,Computer Architecture,3
+ELCN,11,Semester 8,8,Level Three,Elective 2,elective,GENN451,Advanced Computer Systems Implementation,2
+ELCN,11,Semester 8,8,Level Three,Elective 2,elective,GENN452,Civilization and heritage,2
+ELCN,11,Semester 8,8,Level Three,Elective 2,elective,GENN453,Industrial psychology,2
+ELCN,12,Industrial training 2,,Level Three,,training,ELCN360,Industrial Training -2,0
+ELCN,13,Semester 9,9,Level Four,,required,ELCN425,Digital Signal Processing,3
+ELCN,13,Semester 9,9,Level Four,,required,ELCN422,Communications-3 (Inf. Theory and Coding),4
+ELCN,13,Semester 9,9,Level Four,,required,ELCN460,Project-2 (First Stage),2
+ELCN,13,Semester 9,9,Level Four,,required,ELCN424,Radio and Television Engineering Systems,4
+ELCN,13,Semester 9,9,Level Four,Elective 5,elective,ELCN431,Optical Fiber Communications,3
+ELCN,13,Semester 9,9,Level Four,Elective 5,elective,ELCN432,Microwave Circuits and Devices,3
+ELCN,13,Semester 9,9,Level Four,Elective 5,elective,ELCN438,Acoustics,3
+ELCN,14,Semester 10,10,Level Four,,required,ELCN421,Antennas and Wave Propagation,4
+ELCN,14,Semester 10,10,Level Four,,required,ELCN423,Communications-4 (Advanced Communications Systems),4
+ELCN,14,Semester 10,10,Level Four,,required,ELCN461,Project-2 (Second Stage),3
+ELCN,14,Semester 10,10,Level Four,Elective 6,elective,ELCN433,Communication Networks,3
+ELCN,14,Semester 10,10,Level Four,Elective 6,elective,ELCN434,Mobile Communications,3
+ELCN,14,Semester 10,10,Level Four,Elective 6,elective,ELCN437,Satellite Communications,3
+CMPN,1,Semester 1,1,Level Zero,,required,CMPN010,Program Design and Computer Languages,4
+CMPN,1,Semester 1,1,Level Zero,,required,GENN041,Contemporary Social Issues,2
+CMPN,1,Semester 1,1,Level Zero,,required,MNFN001,Engineering Graphics-1,2
+CMPN,1,Semester 1,1,Level Zero,,required,GENN043,History of Engineering and Technology,2
+CMPN,1,Semester 1,1,Level Zero,,required,MECN001,Mechanics -1,2
+CMPN,1,Semester 1,1,Level Zero,,required,MTHN001,Mathematics -1 (Algebra and Calculus),3
+CMPN,1,Semester 1,1,Level Zero,,required,PHYN001,Physics -1,3
+CMPN,2,Semester 2,2,Level Zero,,required,CHEN001,Chemistry,3
+CMPN,2,Semester 2,2,Level Zero,,required,MNFN002,Engineering Graphics-2,2
+CMPN,2,Semester 2,2,Level Zero,,required,GENN042,English Language,2
+CMPN,2,Semester 2,2,Level Zero,,required,MECN002,Mechanics-2,2
+CMPN,2,Semester 2,2,Level Zero,,required,MTHN002,Mathematics -2 (Integration and Analytic Geometry),3
+CMPN,2,Semester 2,2,Level Zero,,required,PHYN002,Physics-2,3
+CMPN,2,Semester 2,2,Level Zero,,required,MNFN003,Principles of Production Engineering,3
+CMPN,3,Summer training 1,,Level Zero,,training,ELCN060,Summer Training-1,0
+CMPN,4,Semester 3,3,Level One,,required,ELCN111,Electrical Circuit Analysis-1,3
+CMPN,4,Semester 3,3,Level One,,required,CMPN111,Logic Circuits Design-1,4
+CMPN,4,Semester 3,3,Level One,,required,ELCN114,Modern Theory of Solids,2
+CMPN,4,Semester 3,3,Level One,,required,GENN141,Presentation Skills,2
+CMPN,4,Semester 3,3,Level One,,required,MTHN103,Mathematics -3 (Differential Equations and Transforms),3
+CMPN,4,Semester 3,3,Level One,,required,ENGN311,Engineering Economy,2
+CMPN,5,Semester 4,4,Level One,,required,CMPN110,Data Structures and Algorithms,3
+CMPN,5,Semester 4,4,Level One,,required,ELCN112,Electrical Circuit Analysis-2,3
+CMPN,5,Semester 4,4,Level One,,required,ELCN113,Electrical Measurements,3
+CMPN,5,Semester 4,4,Level One,,required,MTHN104,Mathematics -4 (Advanced Calculus),3
+CMPN,5,Semester 4,4,Level One,,required,ELCN115,Semiconductors for Microelectronics,2
+CMPN,5,Semester 4,4,Level One,,required,ENGN312,Engineering Laws and Professional ethics,2
+CMPN,6,Summer training 2,,Level One,,training,CMPN160,Summer Training-2,0
+CMPN,7,Semester 5,5,Level Two,,required,GENN341a,Project Management,2
+CMPN,7,Semester 5,5,Level Two,,required,ELCN211,Signal Analysis,3
+CMPN,7,Semester 5,5,Level Two,,required,ELCN212,Microelectronic Circuits-1,3
+CMPN,7,Semester 5,5,Level Two,,required,CMPN210,Engineering Computer Applications,3
+CMPN,7,Semester 5,5,Level Two,,required,MTHN107,Mathematics -7 (Introduction to Probability and Statistics),3
+CMPN,7,Semester 5,5,Level Two,,required,CMPN325,Information Systems,3
+CMPN,8,Semester 6,6,Level Two,,required,CMPN321,Computer Architecture,3
+CMPN,8,Semester 6,6,Level Two,,required,ELCN210,Control-1 (Principles of Automatic Control),4
+CMPN,8,Semester 6,6,Level Two,,required,ELCN214,Electronic Measurements,3
+CMPN,8,Semester 6,6,Level Two,,required,MTHN208,Mathematics -8 (Complex Analysis and P.D.E),2
+CMPN,8,Semester 6,6,Level Two,,required,GENN142,Technical Report Writing,2
+CMPN,8,Semester 6,6,Level Two,,required,CMPN261,Seminar,1
+CMPN,9,Industrial training 1,,Level Two,,training,CMPN260,Industrial Training -1,0
+CMPN,10,Semester 7,7,Level Three,,required,ELCN215,Communications -1,3
+CMPN,10,Semester 7,7,Level Three,,required,CMPN310,Microprocessor Based Systems,3
+CMPN,10,Semester 7,7,Level Three,,required,ELCN218,Electrical Power Engineering,3
+CMPN,10,Semester 7,7,Level Three,,required,CMPN323,Data Base Management,4
+CMPN,10,Semester 7,7,Level Three,,required,CMPN361,Project -1,2
+CMPN,10,Semester 7,7,Level Three,Elective 1,elective,GENN351,Engineering Economy,2
+CMPN,10,Semester 7,7,Level Three,Elective 1,elective,GENN352,Environmental Effects of Electromagnetic Waves,2
+CMPN,10,Semester 7,7,Level Three,Elective 1,elective,GENN353,Engineering Laws and Professional ethics,2
+CMPN,11,Semester 8,8,Level Three,,required,CMPN326,Logic Design -2,3
+CMPN,11,Semester 8,8,Level Three,,required,CMPN324,Data Transmission and Computer Networks,4
+CMPN,11,Semester 8,8,Level Three,Elective 3,elective,CMPN335,Operating Systems,3
+CMPN,11,Semester 8,8,Level Three,Elective 3,elective,CMPN333,Embedded Systems,3
+CMPN,11,Semester 8,8,Level Three,Elective 3,elective,CMPN433,Computer organization,3
+CMPN,11,Semester 8,8,Level Three,,required,CMPN322,Computer Graphics and Man Machine Interface,3
+CMPN,11,Semester 8,8,Level Three,Elective 4,elective,CMPN336,Software Engineering,3
+CMPN,11,Semester 8,8,Level Three,Elective 4,elective,CMPN331,Computer Peripherals,3
+CMPN,11,Semester 8,8,Level Three,Elective 4,elective,CMPN434,Computer performance,3
+CMPN,12,Industrial training 2,,Level Three,,training,CMPN360,Industrial Training -2,0
+CMPN,13,Semester 9,9,Level Four,,required,CMPN421,Distributed Computer Systems,3
+CMPN,13,Semester 9,9,Level Four,Elective 5,elective,CMPN332,Digital Image processing,3
+CMPN,13,Semester 9,9,Level Four,Elective 5,elective,CMPN334,Multimedia,3
+CMPN,13,Semester 9,9,Level Four,Elective 5,elective,CMPN432,Advanced Database Systems,3
+CMPN,13,Semester 9,9,Level Four,,required,CMPN460,Project -2a (First Stage),3
+CMPN,13,Semester 9,9,Level Four,,required,ENGN213,Advanced Computer Systems Implementation,3
+CMPN,13,Semester 9,9,Level Four,,required,CMPN423,Languages and Compilers,3
+CMPN,13,Semester 9,9,Level Four,Elective 2,elective,GENN451a,Advanced Computer Systems Implementation,2
+CMPN,13,Semester 9,9,Level Four,Elective 2,elective,GENN452a,Civilization and heritage,2
+CMPN,13,Semester 9,9,Level Four,Elective 2,elective,GENN453,Industrial psychology,2
+CMPN,14,Semester 10,10,Level Four,,required,CMPN424,Computer Modeling and Simulation,3
+CMPN,14,Semester 10,10,Level Four,,required,CMPN422,Artificial Intelligence,4
+CMPN,14,Semester 10,10,Level Four,,required,CMPN461,Project-2-b,3
+CMPN,14,Semester 10,10,Level Four,Elective 6,elective,CMPN431,Advanced Computer Systems,3
+CMPN,14,Semester 10,10,Level Four,Elective 6,elective,CMPN437,Computer Interfacing,3
+CMPN,14,Semester 10,10,Level Four,Elective 6,elective,CMPN435,Computer systems Technology,3
+CMPN,14,Semester 10,10,Level Four,Elective 6,elective,CMPN436,Fault tolerant computing,3
+CMPN,14,Semester 10,10,Level Four,Elective 6,elective,CMPN438,Pattern Recognition and Neural Networks,3
+CMPN,14,Semester 10,10,Level Four,Elective 7,elective,CMPN431,Advanced Computer Systems,3
+CMPN,14,Semester 10,10,Level Four,Elective 7,elective,ELCN425,Digital Signal Processing,3
+CMPN,14,Semester 10,10,Level Four,Elective 7,elective,CMPN439,Real Time Computing,3

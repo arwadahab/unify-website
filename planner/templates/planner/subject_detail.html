@@ -1,0 +1,63 @@
+{% extends 'planner/base.html' %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}">{% endblock %}
+{% block content %}
+<section class="subject-detail-page">
+  <a class="subject-back-link" href="{% url 'subjects' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to subjects</a>
+  <article class="subject-detail-card {{ subject.accent }}">
+    <div class="subject-accent-strip" aria-hidden="true"></div>
+    <header class="subject-detail-heading">
+      <div class="subject-initials" aria-hidden="true">{{ subject.initials }}</div>
+      <div class="subject-detail-title">
+        <div class="subject-title-row"><h1>{{ subject.name }}</h1><span class="subject-code">{{ subject.code }}</span></div>
+        <p>{{ subject.term }}</p>
+      </div>
+      <div class="subject-icon-actions">
+        <a class="subject-icon-button" href="{% url 'subject_edit' subject.id %}" aria-label="Edit {{ subject.name }}" title="Edit subject"><i class="fa-solid fa-pencil" aria-hidden="true"></i></a>
+        <button class="subject-icon-button delete-trigger" type="button" aria-label="Remove {{ subject.name }}" title="Remove subject"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+      </div>
+    </header>
+
+    <dl class="subject-info-grid">
+      <div><dt>Credit hours</dt><dd>{{ subject.credits }} credits</dd></div>
+      <div><dt>Instructor</dt><dd class="{% if not subject.instructor %}muted{% endif %}">{% if subject.instructor %}{{ subject.instructor }}{% else %}Not set{% endif %}</dd></div>
+      <div><dt>Term</dt><dd>{{ subject.term }}</dd></div>
+      <div><dt>Grade</dt><dd>{% if subject.letter_grade %}{{ subject.letter_grade }}{% if subject.grade_points != None %} · {{ subject.grade_points|floatformat:"-2" }}{% endif %}{% else %}<span class="muted">No grade yet</span>{% endif %}</dd></div>
+      <div class="study-plan-info"><dt>Study plan</dt><dd>
+        {% for placement in placements %}
+        <span>{{ placement.get_department_display }} · {{ placement.term_name }} · {{ placement.level }}{% if placement.elective_slot %} · {{ placement.elective_slot }}{% endif %}</span>
+        {% empty %}<span class="muted">No study plan placement</span>{% endfor %}
+      </dd></div>
+    </dl>
+  </article>
+
+  {# These sections will be connected to their models in a later phase. #}
+  <div class="subject-detail-sections">
+    <section class="subject-content-section"><h2>Lectures</h2><p>No lectures added yet.</p></section>
+    <section class="subject-content-section"><h2>Upcoming quizzes &amp; assignments</h2><p>No upcoming quizzes or assignments.</p></section>
+    <section class="subject-content-section"><h2>Notes</h2><p>No notes added yet.</p></section>
+  </div>
+
+  <dialog class="remove-dialog" id="remove-subject-dialog" aria-labelledby="remove-subject-title">
+    <div class="remove-dialog-icon"><i class="fa-solid fa-trash" aria-hidden="true"></i></div>
+    <h2 id="remove-subject-title">Remove from {{ subject.term }}?</h2>
+    <p>The lectures, deadlines and notes you added for this subject will be deleted. The course stays in the catalog.</p>
+    <div class="remove-dialog-actions">
+      <button class="subject-secondary-button dialog-cancel" type="button">Cancel</button>
+      <form method="post" action="{% url 'subject_delete' subject.id %}">
+        {% csrf_token %}
+        <button class="subject-danger-button" type="submit">Remove</button>
+      </form>
+    </div>
+  </dialog>
+</section>
+<script>
+  const deleteButton = document.querySelector(".delete-trigger");
+  const removeDialog = document.getElementById("remove-subject-dialog");
+  deleteButton.addEventListener("click", () => removeDialog.showModal());
+  removeDialog.querySelector(".dialog-cancel").addEventListener("click", () => removeDialog.close());
+  removeDialog.addEventListener("click", (event) => {
+    if (event.target === removeDialog) removeDialog.close();
+  });
+</script>
+{% endblock %}

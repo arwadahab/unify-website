@@ -1,15 +1,66 @@
 {% extends 'planner/base.html' %}
 {% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/todo.css' %}">{% endblock %}
 {% block content %}
-<div class="page-intro"><div><h1>To-do</h1><p>Keep track of your tasks</p></div></div>
-<section class="card placeholder-card" aria-label="To-do list">
-  <header class="card-header"><h2>My tasks</h2></header>
-  <form method="post" class="task-row">{% csrf_token %}<input type="hidden" name="action" value="add"><input class="task-title-input" type="text" name="title" maxlength="150" placeholder="Add a task" required><select name="priority" aria-label="Priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select><input type="datetime-local" name="due_at" aria-label="Due date"><button class="card-link" type="submit">Add task</button></form>
-  <ul class="task-list">{% for task in tasks %}<li class="task-row {% if task.is_done %}is-done{% endif %}">
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="task_id" value="{{ task.id }}"><button class="task-check" type="submit" aria-label="Mark task done or undone">{% if task.is_done %}✓{% endif %}</button></form>
-    <form method="post" class="item-copy">{% csrf_token %}<input type="hidden" name="action" value="edit"><input type="hidden" name="task_id" value="{{ task.id }}"><input class="item-title task-title-input" type="text" name="title" value="{{ task.title }}" maxlength="150" aria-label="Edit task title"><button class="card-link" type="submit">Save</button></form>
-    <span class="badge {% if task.priority == 'high' %}red{% elif task.priority == 'medium' %}yellow{% else %}gray{% endif %}">{{ task.get_priority_display }}</span>{% if task.due_at %}<span class="item-meta">{{ task.due_at }}</span>{% endif %}
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="task_id" value="{{ task.id }}"><button class="card-link" type="submit">Delete</button></form>
-  </li>{% empty %}<li class="task-row">No tasks yet.</li>{% endfor %}</ul>
+<section class="todo-page" aria-label="To-do list">
+  <header class="todo-heading">
+    <div><h1>To-do list</h1><p>Small steps, steady progress.</p></div>
+    <div class="tasks-left" aria-label="{{ pending_count }} tasks left"><strong>{{ pending_count }}</strong><span>tasks<br>left</span></div>
+  </header>
+
+  <form method="post" class="todo-add-form">
+    {% csrf_token %}<input type="hidden" name="action" value="add">
+    <span class="add-icon" aria-hidden="true">+</span>
+    <input class="todo-input" type="text" name="title" maxlength="150" placeholder="What do you need to do?" aria-label="Task title" required>
+    <select name="priority" aria-label="Priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+    <button class="add-button" type="submit">Add task</button>
+  </form>
+
+  <nav class="todo-tabs" aria-label="Filter tasks">
+    <a class="todo-tab {% if status == 'all' %}active{% endif %}" href="{% url 'todo' %}?status=all">All <span>{{ counts.all }}</span></a>
+    <a class="todo-tab {% if status == 'pending' %}active{% endif %}" href="{% url 'todo' %}?status=pending">Pending <span>{{ counts.pending }}</span></a>
+    <a class="todo-tab {% if status == 'done' %}active{% endif %}" href="{% url 'todo' %}?status=done">Done <span>{{ counts.done }}</span></a>
+  </nav>
+
+  <ul class="todo-list">
+    {% for task in tasks %}
+    <li class="todo-row {% if task.is_done %}is-done{% endif %}">
+      <form method="post" class="toggle-form">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="task_id" value="{{ task.id }}"><button class="todo-check" type="submit" aria-label="{% if task.is_done %}Mark {{ task.title }} pending{% else %}Mark {{ task.title }} done{% endif %}">{% if task.is_done %}✓{% endif %}</button></form>
+      <strong class="todo-title">{{ task.title }}</strong>
+      <div class="todo-meta">
+        {# Add the subject pill here when a Subject model is available. #}
+        {% if task.due_at %}<span class="due-label"><i class="fa-regular fa-calendar" aria-hidden="true"></i>{{ task.due_label }}</span>{% endif %}
+        <span class="priority-pill priority-{{ task.priority }}">{{ task.get_priority_display }}</span>
+        <div class="task-menu-wrap">
+          <button class="task-menu-button" type="button" aria-label="More options for {{ task.title }}" aria-expanded="false">•••</button>
+          <div class="task-menu" hidden>
+            <a href="{% url 'task_edit' task.id %}">Edit</a>
+            <form method="post" onsubmit="return confirm('Delete this task?');">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="task_id" value="{{ task.id }}"><button type="submit">Delete</button></form>
+          </div>
+        </div>
+      </div>
+    </li>
+    {% empty %}
+    <li class="todo-empty">{% if status == 'done' %}No completed tasks yet. Check off a task when you finish it.{% elif status == 'pending' %}You’re all caught up. Add a task whenever you’re ready.{% else %}No tasks yet. Add your first task above to get started.{% endif %}</li>
+    {% endfor %}
+  </ul>
 </section>
+<script>
+  document.querySelectorAll('.task-menu-button').forEach((button) => {
+    button.addEventListener('click', () => {
+      const menu = button.nextElementSibling;
+      const willOpen = menu.hidden;
+      document.querySelectorAll('.task-menu').forEach((item) => { item.hidden = true; });
+      document.querySelectorAll('.task-menu-button').forEach((item) => item.setAttribute('aria-expanded', 'false'));
+      menu.hidden = !willOpen;
+      button.setAttribute('aria-expanded', String(willOpen));
+    });
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('.task-menu-wrap')) {
+      document.querySelectorAll('.task-menu').forEach((item) => { item.hidden = true; });
+      document.querySelectorAll('.task-menu-button').forEach((item) => item.setAttribute('aria-expanded', 'false'));
+    }
+  });
+</script>
 {% endblock %}

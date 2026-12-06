@@ -1,0 +1,70 @@
+{{ catalog_payload|json_script:"catalog-data" }}
+<dialog class="add-subject-dialog" id="add-subject-dialog" data-add-url="{% url 'subject_add' %}">
+  <div class="add-subject-shell">
+    <header class="add-subject-header">
+      <div>
+        <h2>Add subjects</h2>
+        <p>Drag courses into your term, or click +.</p>
+      </div>
+      <button class="subject-icon-button close-add-dialog" type="button" aria-label="Close add subjects dialog"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <div class="add-dialog-term-row">
+      <label for="add-term-select">Term</label>
+      <select id="add-term-select" class="catalog-select"></select>
+    </div>
+
+    <nav class="mobile-catalog-tabs" aria-label="Add subjects sections">
+      <button type="button" class="mobile-catalog-tab active" data-mobile-tab="catalog">Catalog</button>
+      <button type="button" class="mobile-catalog-tab" data-mobile-tab="selected">Selected (<span class="staged-count">0</span>)</button>
+    </nav>
+
+    <div class="add-subject-panels">
+      <section class="catalog-panel" aria-labelledby="catalog-panel-title">
+        <h3 id="catalog-panel-title">Course catalog</h3>
+        <label class="catalog-search">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span class="visually-hidden">Search by code or name</span>
+          <input type="search" id="catalog-search-input" placeholder="Search by code or name" autocomplete="off">
+          <button type="button" id="clear-catalog-search" class="clear-search-button" aria-label="Clear search" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </label>
+        <div class="catalog-filter-row">
+          <label>Department<select id="catalog-department" class="catalog-select"></select></label>
+          <label>Program semester<select id="catalog-semester" class="catalog-select"></select></label>
+        </div>
+        <button class="hide-added-toggle" id="hide-added-toggle" type="button" role="switch" aria-checked="false"><span class="toggle-track"><span></span></span><span>Hide courses already added</span></button>
+        <div class="catalog-course-list" id="catalog-course-list" aria-live="polite"></div>
+      </section>
+
+      <section class="selected-panel" id="selected-panel" aria-labelledby="selected-term-title">
+        <header class="selected-panel-header">
+          <h3 id="selected-term-title"></h3>
+          <div class="selected-summary">
+            <span class="selected-count-pill"><b class="staged-count">0</b> subjects</span>
+            <span class="credit-count-pill"><b id="staged-credits">0</b> credit hrs</span>
+          </div>
+        </header>
+        <p class="term-change-notice" id="term-change-notice" role="status" hidden></p>
+        <div class="drop-zone" id="subject-drop-zone">
+          <div class="drop-zone-empty" id="drop-zone-empty">
+            <span class="drop-zone-icon"><i class="fa-solid fa-tray-arrow-down" aria-hidden="true"></i></span>
+            <strong id="drop-zone-title">Drag courses here to add them</strong>
+            <span>You can also click + in the course catalog.</span>
+          </div>
+          <div class="staged-course-list" id="staged-course-list"></div>
+          <div class="duplicate-message" id="duplicate-message" hidden>
+            <span><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i></span>
+            <strong id="duplicate-message-text"></strong>
+          </div>
+          <p class="drop-zone-hint" id="drop-zone-hint" aria-hidden="true">Drop to add</p>
+        </div>
+      </section>
+    </div>
+
+    <p class="catalog-live-region visually-hidden" id="catalog-live-region" aria-live="polite"></p>
+    <footer class="add-subject-footer">
+      <div class="mobile-credit-total"><span>Total</span><strong><span id="mobile-staged-credits">0</span> credit hrs</strong></div>
+      <button type="button" class="subject-secondary-button close-add-dialog">Cancel</button>
+      <button type="button" class="subject-primary-button" id="save-staged-subjects" disabled>Add 0 subjects</button>
+    </footer>
+  </div>
+</dialog>

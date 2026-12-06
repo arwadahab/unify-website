@@ -1,1 +1,110 @@
-{% extends 'planner/base.html' %}{% load static %}{% block content %}<div class="page-intro"><div><h1>Subjects</h1><p>Your courses this semester</p></div></div><section class="card placeholder-card"><h2>Subjects</h2></section>{% endblock %}
+{% extends 'planner/base.html' %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}">{% endblock %}
+{% block content %}
+<section class="subjects-page">
+  <header class="subjects-heading">
+    <div>
+      <h1>Subjects</h1>
+      <p>Everything for each course in one place.</p>
+    </div>
+    <div class="subjects-heading-actions">
+      <div class="subject-total"><strong>{{ total_count }}</strong><span>subjects</span></div>
+      <button class="subject-primary-button open-add-subjects" type="button">+ Add subject</button>
+    </div>
+  </header>
+
+  {% if messages %}
+  <div class="subject-messages" role="status">
+    {% for message in messages %}<p>{{ message }}</p>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="subjects-toolbar">
+    <nav class="subject-tabs" aria-label="Filter subjects by term">
+      <a class="subject-tab {% if not active_term %}active{% endif %}" href="?{% if search_query %}q={{ search_query|urlencode }}{% endif %}">
+        All <span>{{ total_count }}</span>
+      </a>
+      {% for tab in term_tabs %}
+      <a class="subject-tab {% if active_term == tab.term %}active{% endif %}" href="?term={{ tab.term|urlencode }}{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}">
+        {{ tab.term }} <span>{{ tab.count }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+    <form class="subject-search" method="get">
+      {% if active_term %}<input type="hidden" name="term" value="{{ active_term }}">{% endif %}
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input type="search" name="q" value="{{ search_query }}" placeholder="Search subjects" aria-label="Search subjects">
+    </form>
+  </div>
+
+  {% if subjects %}
+  <div class="subjects-grid">
+    {% for subject in subjects %}
+    <article class="subject-card {{ subject.accent }}">
+      <div class="subject-accent-strip" aria-hidden="true"></div>
+      <div class="subject-card-top">
+        <div class="subject-initials" aria-hidden="true">{{ subject.initials }}</div>
+        <div class="subject-icon-actions">
+          <a class="subject-icon-button subject-edit-trigger" href="{% url 'subject_edit' subject.id %}" aria-label="Edit {{ subject.name }}" title="Edit subject"><i class="fa-solid fa-pencil" aria-hidden="true"></i></a>
+          <button class="subject-icon-button delete-trigger" type="button" data-dialog="remove-subject-{{ subject.id }}" aria-label="Remove {{ subject.name }}" title="Remove subject"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+        </div>
+      </div>
+      <div class="subject-title-row">
+        <h2>{{ subject.name }}</h2>
+        <span class="subject-code">{{ subject.code }}</span>
+      </div>
+      <div class="subject-card-divider"></div>
+      <dl class="subject-facts">
+        <div><dt>Credit hours</dt><dd>{{ subject.credits }} credits</dd></div>
+        <div><dt>Instructor</dt><dd class="{% if not subject.instructor %}muted{% endif %}">{% if subject.instructor %}{{ subject.instructor }}{% else %}Not set{% endif %}</dd></div>
+        <div><dt>Semester</dt><dd>{{ subject.term }}</dd></div>
+      </dl>
+      <a class="subject-detail-link" href="{% url 'subject_detail' subject.id %}">View subject details <span aria-hidden="true">&gt;</span></a>
+    </article>
+
+    <dialog class="remove-dialog" id="remove-subject-{{ subject.id }}" aria-labelledby="remove-title-{{ subject.id }}">
+      <div class="remove-dialog-icon"><i class="fa-solid fa-trash" aria-hidden="true"></i></div>
+      <h2 id="remove-title-{{ subject.id }}">Remove from {{ subject.term }}?</h2>
+      <p>The lectures, deadlines and notes you added for this subject will be deleted. The course stays in the catalog.</p>
+      <div class="remove-dialog-actions">
+        <button class="subject-secondary-button dialog-cancel" type="button">Cancel</button>
+        <form method="post" action="{% url 'subject_delete' subject.id %}">
+          {% csrf_token %}
+          <button class="subject-danger-button" type="submit">Remove</button>
+        </form>
+      </div>
+    </dialog>
+    {% endfor %}
+  </div>
+  {% elif has_filters %}
+  <section class="subjects-empty filtered-empty">
+    <div class="subjects-empty-icon"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></div>
+    <h2>No subjects match your filters</h2>
+    <p>Try another search or choose a different term.</p>
+    <a class="subject-secondary-button" href="{% url 'subjects' %}">Clear filters</a>
+  </section>
+  {% else %}
+  <section class="subjects-empty">
+    <div class="subjects-empty-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></div>
+    <h2>No subjects yet</h2>
+    <p>Add your courses to keep everything in one place.</p>
+    <button class="subject-primary-button open-add-subjects" type="button">+ Add your first subject</button>
+  </section>
+  {% endif %}
+</section>
+{% include 'planner/_add_subject_modal.html' %}
+<dialog class="subject-drawer-dialog" id="subject-edit-drawer" aria-label="Edit subject"><div class="subject-drawer-content" id="subject-drawer-content"></div></dialog>
+<script>
+  document.querySelectorAll(".delete-trigger").forEach((button) => {
+    button.addEventListener("click", () => document.getElementById(button.dataset.dialog).showModal());
+  });
+  document.querySelectorAll(".remove-dialog").forEach((dialog) => {
+    dialog.querySelector(".dialog-cancel").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+  });
+</script>
+<script src="{% static 'planner/js/subjects.js' %}" defer></script>
+{% endblock %}

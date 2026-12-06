@@ -1,0 +1,56 @@
+<form class="subject-edit-card {% if drawer %}drawer-edit-card{% endif %}" method="post" action="{% url 'subject_edit' subject.id %}" novalidate {% if drawer %}data-ajax-edit-form{% endif %}>
+  {% csrf_token %}
+  {% if drawer %}<header class="drawer-header"><h1>Edit subject</h1><button class="subject-icon-button close-edit-drawer" type="button" aria-label="Close edit drawer"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header>{% endif %}
+  <div class="drawer-form-body">
+    {% if not drawer %}<header class="subject-edit-heading"><h1>Edit subject</h1><p>Update your term, instructor and grade details.</p></header>{% endif %}
+
+    <div class="readonly-course-fields">
+      <div class="subject-form-field">
+        <label for="readonly-code">Course code</label>
+        <div class="readonly-value" id="readonly-code">{{ subject.code }}<i class="fa-solid fa-lock" aria-hidden="true"></i></div>
+      </div>
+      <div class="subject-form-field">
+        <label for="readonly-name">Course name</label>
+        <div class="readonly-value" id="readonly-name">{{ subject.name }}<i class="fa-solid fa-lock" aria-hidden="true"></i></div>
+      </div>
+      <div class="subject-form-field">
+        <label for="readonly-credits">Credit hours</label>
+        <div class="readonly-value" id="readonly-credits">{{ subject.credits }}<i class="fa-solid fa-lock" aria-hidden="true"></i></div>
+      </div>
+      <p class="catalog-helper">From the official course catalog</p>
+    </div>
+
+    <div class="subject-form-field {% if form.term.errors %}has-error{% endif %}">
+      <label for="{{ form.term.id_for_label }}">Term</label>
+      {{ form.term }}
+      {% for error in form.term.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+    </div>
+    <div class="subject-form-field {% if form.instructor.errors %}has-error{% endif %}">
+      <label for="{{ form.instructor.id_for_label }}">Doctor name <span>(optional)</span></label>
+      {{ form.instructor }}
+      {% for error in form.instructor.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+    </div>
+    <div class="subject-form-two-columns">
+      <div class="subject-form-field {% if form.letter_grade.errors %}has-error{% endif %}">
+        <label for="{{ form.letter_grade.id_for_label }}">Letter grade <span>(optional)</span></label>
+        {{ form.letter_grade }}
+        {% for error in form.letter_grade.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="subject-form-field {% if form.grade_points.errors %}has-error{% endif %}">
+        <label for="{{ form.grade_points.id_for_label }}">Grade points <span>(optional)</span></label>
+        {{ form.grade_points }}
+        <small>e.g. 3.7</small>
+        {% for error in form.grade_points.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+      </div>
+    </div>
+    {% for error in form.non_field_errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+  </div>
+  <footer class="subject-edit-actions">
+    {% if drawer %}
+      <button class="subject-secondary-button close-edit-drawer" type="button">Cancel</button>
+    {% else %}
+      <a class="subject-secondary-button" href="{% url 'subject_detail' subject.id %}">Cancel</a>
+    {% endif %}
+    <button class="subject-primary-button" type="submit">Save changes</button>
+  </footer>
+</form>

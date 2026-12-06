@@ -1,0 +1,15 @@
+{% extends 'planner/base.html' %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/todo.css' %}">{% endblock %}
+{% block content %}
+<section class="todo-page edit-page">
+  <header class="todo-heading"><div><h1>Edit task</h1><p>Update your task details.</p></div></header>
+  <form method="post" class="edit-task-card">
+    {% csrf_token %}
+    <label>Task<input type="text" name="title" maxlength="150" value="{{ task.title }}" required></label>
+    <label>Priority<select name="priority"><option value="low" {% if task.priority == 'low' %}selected{% endif %}>Low</option><option value="medium" {% if task.priority == 'medium' %}selected{% endif %}>Medium</option><option value="high" {% if task.priority == 'high' %}selected{% endif %}>High</option></select></label>
+    <label>Due date<input type="datetime-local" name="due_at" value="{{ due_value }}"></label>
+    <div class="edit-actions"><a href="{% url 'todo' %}">Cancel</a><button class="add-button" type="submit">Save changes</button></div>
+  </form>
+</section>
+{% endblock %}
