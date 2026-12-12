@@ -6,6 +6,8 @@ from django.db import models
 from django.utils import timezone
 from django.core.validators import MaxValueValidator, MinValueValidator
 
+from .schedule_utils import DAY_ORDER
+
 
 class Department(models.TextChoices):
     ELCN = "ELCN", "Electronics & Communications"
@@ -29,13 +31,9 @@ class Task(models.Model):
     def due_label(self):
         if not self.due_at:
             return ""
-        due = timezone.localtime(self.due_at)
-        today = timezone.localdate()
-        if due.date() == today:
-            return f"Today, {due.strftime('%-I:%M %p')}"
-        if due.date() == today + timedelta(days=1):
-            return "Tomorrow"
-        return due.strftime("%b %-d")
+        from .assessment_utils import due_date_label
+
+        return due_date_label(self.due_at)
 
 
 class Course(models.Model):
@@ -131,3 +129,144 @@ class Subject(models.Model):
     def accent(self):
         color_number = sum(ord(character) for character in self.course.code) % 5 + 1
         return f"accent-{color_number}"
+
+
+class Lecture(models.Model):
+    DAY_CHOICES = [
+        ("mon", "Monday"),
+        ("tue", "Tuesday"),
+        ("wed", "Wednesday"),
+        ("thu", "Thursday"),
+        ("fri", "Friday"),
+        ("sat", "Saturday"),
+        ("sun", "Sunday"),
+    ]
+    REMINDER_CHOICES = [
+        (None, "No reminder"),
+        (10, "10 minutes before"),
+        (15, "15 minutes before"),
+        (30, "30 minutes before"),
+        (60, "1 hour before"),
+        (120, "2 hours before"),
+        (1440, "1 day before"),
+    ]
+
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="lectures")
+    day_of_week = models.CharField(max_length=3, choices=DAY_CHOICES)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    room = models.CharField(max_length=50, blank=True)
+    remind_before_minutes = models.PositiveSmallIntegerField(
+        null=True, blank=True, choices=REMINDER_CHOICES,
+    )
+
+    class Meta:
+        ordering = [
+            models.Case(
+                *[models.When(day_of_week=day, then=index) for index, day in enumerate(DAY_ORDER)],
+                output_field=models.IntegerField(),
+            ),
+            "start_time",
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_time__gt=models.F("start_time")),
+                name="lecture_end_after_start",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.subject} — {self.get_day_of_week_display()} {self.start_time:%H:%M}"
+
+
+class GPAStart(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="gpa_start",
+    )
+    credits = models.DecimalField(
+        max_digits=6,
+        decimal_places=1,
+        default=0,
+        validators=[MinValueValidator(0)],
+    )
+    gpa = models.DecimalField(
+        max_digits=3,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(4)],
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Starting GPA for {self.user}"
+
+
+class GPASnapshot(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="gpa_snapshots",
+    )
+    label = models.CharField(max_length=60, blank=True)
+    gpa = models.DecimalField(max_digits=3, decimal_places=2)
+    total_credits = models.DecimalField(max_digits=6, decimal_places=1)
+    quality_points = models.DecimalField(max_digits=8, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self):
+        return self.label or f"GPA {self.gpa}"
+
+
+class Assessment(models.Model):
+    class Type(models.TextChoices):
+        QUIZ = "quiz", "Quiz"
+        ASSIGNMENT = "assignment", "Assignment"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        DONE = "done", "Done"
+
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="assessments")
+    title = models.CharField(max_length=150)
+    type = models.CharField(max_length=12, choices=Type.choices)
+    due_at = models.DateTimeField()
+    weight = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[
+            MinValueValidator(0, "Enter a value between 0 and 100"),
+            MaxValueValidator(100, "Enter a value between 0 and 100"),
+        ],
+    )
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    short_note = models.CharField(max_length=140, blank=True)
+    remind_before_minutes = models.PositiveSmallIntegerField(
+        null=True, blank=True, choices=Lecture.REMINDER_CHOICES,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["subject", "due_at"], name="assessment_subject_due_idx")]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def is_done(self):
+        return self.status == self.Status.DONE
+
+    @property
+    def is_overdue(self):
+        return self.status == self.Status.PENDING and self.due_at < timezone.now()
+
+    @property
+    def due_label(self):
+        from .assessment_utils import due_date_label
+
+        return due_date_label(self.due_at, overdue=self.is_overdue)

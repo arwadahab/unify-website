@@ -1,1 +1,116 @@
-{% extends 'planner/base.html' %}{% load static %}{% block content %}<div class="page-intro"><div><h1>GPA Calculator</h1><p>Monitor your academic progress</p></div></div><section class="card placeholder-card"><h2>GPA Calculator</h2></section>{% endblock %}
+{% extends 'planner/base.html' %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/gpa.css' %}">{% endblock %}
+{% block content %}
+<section class="gpa-page" data-mode="{{ mode }}" data-start-credits-tenths="{{ start_credits_tenths }}" data-start-gpa-hundredths="{{ start_gpa_hundredths }}">
+  <header class="page-intro gpa-intro"><div><h1>GPA Calculator</h1><p>Monitor your academic progress</p></div></header>
+
+  {% if messages %}<div class="gpa-messages">{% for message in messages %}<p class="{{ message.tags }}">{{ message }}</p>{% endfor %}</div>{% endif %}
+
+  <nav class="gpa-modes" aria-label="GPA calculation mode">
+    <a class="{% if mode == 'term' %}active{% endif %}" href="{% url 'gpa' %}?mode=term&amp;term={{ selected_term|urlencode }}">By term</a>
+    <a class="{% if mode == 'all' %}active{% endif %}" href="{% url 'gpa' %}?mode=all&amp;term={{ selected_term|urlencode }}">Cumulative</a>
+    <a class="{% if mode == 'custom' %}active{% endif %}" href="{% url 'gpa' %}?mode=custom">Custom selection</a>
+  </nav>
+
+  {% if mode == 'term' %}
+    <form method="get" class="gpa-term-filter">
+      <input type="hidden" name="mode" value="term">
+      <label for="gpa-term-select">Term</label>
+      <select id="gpa-term-select" name="term">
+        {% for term in term_options %}<option value="{{ term }}" {% if term == selected_term %}selected{% endif %}>{{ term }}</option>{% endfor %}
+      </select>
+      <button class="subject-secondary-button" type="submit">Show</button>
+    </form>
+  {% endif %}
+
+  <section class="gpa-result-card" id="gpa-result-card" aria-live="polite">
+    <div class="gpa-result-heading">
+      <div><span class="gpa-result-label">{% if mode == 'all' %}Cumulative GPA{% elif mode == 'custom' %}Selected subjects only (not saved){% else %}Term GPA{% endif %}</span><div class="gpa-result-value"><span id="gpa-value">{{ gpa_display }}</span><small>out of 4.00</small></div></div>
+      <div class="gpa-unsaved" id="gpa-unsaved" hidden><span>Not saved yet</span><button type="button" id="gpa-reset">Reset</button></div>
+    </div>
+    <div class="gpa-result-stats">
+      <div><strong id="gpa-credits">{{ credits_display }}</strong><span>Total credit hours</span></div>
+      <div><strong id="gpa-quality-points">{{ quality_points_display }}</strong><span>Quality points</span></div>
+      <div><strong id="gpa-subject-count">{{ subject_count }}</strong><span>Subjects counted</span></div>
+    </div>
+    <p class="gpa-empty-hint" id="gpa-empty-hint" {% if summary.gpa is not None %}hidden{% endif %}>Add grades to see your GPA</p>
+  </section>
+
+  {% if mode == 'all' %}
+    <section class="gpa-panel starting-point-panel">
+      <div class="gpa-panel-heading"><div><h2>Starting point (optional)</h2><p>Enter credits and GPA from earlier terms that are not listed as subjects.</p></div></div>
+      <form method="post" action="{% url 'gpa_start' %}" class="starting-point-form">
+        {% csrf_token %}
+        <div class="gpa-field"><label for="id_credits">Previous credit hours</label>{{ start_form.credits }}{% for error in start_form.credits.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>
+        <div class="gpa-field"><label for="id_gpa">Previous GPA</label>{{ start_form.gpa }}{% for error in start_form.gpa.errors %}<span class="field-error">{{ error }}</span>{% endfor %}</div>
+        {% for error in start_form.non_field_errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        <div class="starting-point-actions"><button class="subject-primary-button" type="submit">Save starting point</button><button class="subject-secondary-button" type="submit" name="action" value="clear">Clear</button></div>
+      </form>
+    </section>
+
+    <section class="gpa-panel breakdown-panel">
+      <header class="gpa-panel-heading"><div><h2>By-term breakdown</h2><p>See how each term contributes to your cumulative GPA.</p></div></header>
+      {% if breakdown %}<div class="gpa-table-wrap"><table class="gpa-table breakdown-table"><thead><tr><th>Term</th><th>Credits</th><th>Term GPA</th><th>Running cumulative GPA</th></tr></thead><tbody>
+        {% for item in breakdown %}<tr><td data-label="Term">{{ item.term }}</td><td data-label="Credits">{{ item.credits|floatformat:1 }}</td><td data-label="Term GPA">{{ item.term_gpa|floatformat:2 }}</td><td data-label="Running cumulative GPA">{{ item.running_gpa|floatformat:2 }}</td></tr>{% endfor %}
+      </tbody></table></div>{% else %}<p class="gpa-muted-empty">Add graded subjects to see the term breakdown.</p>{% endif %}
+    </section>
+
+    <section class="gpa-panel snapshot-panel">
+      <header class="gpa-panel-heading"><div><h2>Saved cumulative GPA</h2><p>Keep a dated record of your calculated GPA.</p></div></header>
+      {% if latest_snapshot %}<p class="last-saved-line">Last saved: {{ latest_snapshot.gpa|floatformat:2 }} on {{ latest_snapshot.created_at|date:"M j, Y" }}{% if snapshot_difference is not None %}<span>({{ snapshot_difference_display }} since then)</span>{% endif %}</p>{% else %}<p class="gpa-muted-empty">No saved GPA yet.</p>{% endif %}
+      <form method="post" action="{% url 'gpa_save_snapshot' %}" class="snapshot-save-form">
+        {% csrf_token %}<label for="snapshot-label">Label <span>(optional)</span></label><input id="snapshot-label" name="label" maxlength="60" placeholder="e.g. End of Fall term">
+        <button class="subject-primary-button" type="submit" {% if summary.gpa is None %}disabled{% endif %}>Save as my cumulative GPA</button>
+      </form>
+      {% if snapshots %}<h3 class="snapshot-history-title">Recent history</h3><ul class="snapshot-history">
+        {% for snapshot in snapshots %}<li><div><strong>{{ snapshot.label|default:"Cumulative GPA" }}</strong><span>{{ snapshot.gpa|floatformat:2 }} · {{ snapshot.total_credits|floatformat:1 }} credits · {{ snapshot.created_at|date:"M j, Y" }}</span></div>
+          <form method="post" action="{% url 'gpa_snapshot_delete' snapshot.id %}" data-confirm-snapshot>{% csrf_token %}<button class="snapshot-delete" type="submit" aria-label="Delete saved GPA {{ snapshot.gpa|floatformat:2 }}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></form>
+        </li>{% endfor %}
+      </ul>{% endif %}
+    </section>
+  {% endif %}
+
+  {% if mode == 'term' and not has_subjects %}
+    <section class="gpa-panel gpa-empty-state"><h2>No subjects in this term</h2><p>Add subjects first, then enter their grades.</p><a class="subject-primary-button" href="{% url 'subjects' %}">Go to Subjects</a></section>
+  {% elif mode == 'term' and has_subjects and not has_counted_subjects %}
+    <p class="gpa-status-note">None of the subjects in this term has a GPA-counted grade yet.</p>
+  {% endif %}
+
+  {% if mode == 'term' or mode == 'all' %}
+    {% if rows %}<form method="post" action="{% url 'gpa_save_grades' %}" id="gpa-grades-form" class="gpa-panel subject-grades-panel">
+      {% csrf_token %}<input type="hidden" name="mode" value="{{ mode }}"><input type="hidden" name="term" value="{{ selected_term }}">
+      <div class="gpa-panel-heading"><div><h2>Subjects and grades</h2><p>Change a letter grade to preview its effect before saving.</p></div><div class="gpa-save-actions"><button class="subject-secondary-button" type="button" id="gpa-reset-secondary" hidden>Reset</button><button class="subject-primary-button" type="submit">Save grades</button></div></div>
+      <div class="gpa-table-wrap"><table class="gpa-table subject-grade-table"><thead><tr><th>Subject</th><th>Credits</th><th>Letter grade</th><th>Grade points</th><th>Status</th></tr></thead><tbody>
+        {% for row in rows %}<tr class="{{ row.subject.accent }} gpa-subject-row" data-subject-row data-letter="{{ row.subject.letter_grade }}" data-credit-tenths="{{ row.credit_tenths }}">
+          <td data-label="Subject"><span class="subject-code gpa-code">{{ row.subject.course.code }}</span><strong class="gpa-subject-name">{{ row.subject.course.name }}</strong></td>
+          <td data-label="Credits">{{ row.subject.course.credits }}</td>
+          <td data-label="Letter grade"><select name="grade_{{ row.subject.id }}" data-saved-grade="{{ row.subject.letter_grade }}" aria-label="Letter grade for {{ row.subject.course.name }}">{% for value, label in grade_choices %}<option value="{{ value }}" {% if value == row.subject.letter_grade %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+          <td data-label="Grade points"><span class="gpa-points-value" data-points-for="grade_{{ row.subject.id }}">{% if row.points is not None %}{{ row.points|floatformat:2 }}{% endif %}</span></td>
+          <td data-label="Status"><span class="not-counted-label" data-status-for="grade_{{ row.subject.id }}" {% if row.counted %}hidden{% endif %}>Not counted</span></td>
+        </tr>{% endfor %}
+      </tbody></table></div>
+    </form>{% endif %}
+  {% endif %}
+
+  {% if mode == 'custom' %}
+    {% if all_subjects %}<form method="get" action="{% url 'gpa' %}" id="gpa-custom-form" class="gpa-panel custom-subjects-panel">
+      <input type="hidden" name="mode" value="custom">
+      <header class="gpa-panel-heading"><div><h2>Choose subjects</h2><p>Select any subjects to calculate a custom GPA. This selection is never saved.</p></div><button class="subject-primary-button" type="submit">Update selection</button></header>
+      {% for group in subject_groups %}<section class="custom-term-group" data-custom-term>
+        <header><h3>{{ group.term }}</h3><div><button class="custom-group-button" type="button" data-select-term>Select all</button><button class="custom-group-button" type="button" data-clear-term>Clear</button></div></header>
+        <div class="gpa-table-wrap"><table class="gpa-table custom-subject-table"><thead><tr><th>Select</th><th>Subject</th><th>Credits</th><th>Grade</th><th>Grade points</th><th>Status</th></tr></thead><tbody>
+          {% for row in group.rows %}<tr class="{{ row.subject.accent }} gpa-subject-row" data-custom-row data-letter="{{ row.subject.letter_grade }}" data-credit-tenths="{{ row.credit_tenths }}">
+            <td data-label="Select"><input type="checkbox" name="subject" value="{{ row.subject.id }}" {% if row.selected %}checked{% endif %} aria-label="Include {{ row.subject.course.name }}"></td>
+            <td data-label="Subject"><span class="subject-code gpa-code">{{ row.subject.course.code }}</span><strong class="gpa-subject-name">{{ row.subject.course.name }}</strong></td>
+            <td data-label="Credits">{{ row.subject.course.credits }}</td><td data-label="Grade">{{ row.subject.letter_grade|default:"—" }}</td>
+            <td data-label="Grade points">{% if row.points is not None %}{{ row.points|floatformat:2 }}{% endif %}</td><td data-label="Status">{% if not row.counted %}<span class="not-counted-label">Not counted</span>{% endif %}</td>
+          </tr>{% endfor %}
+        </tbody></table></div>
+      </section>{% endfor %}
+    </form>{% else %}<section class="gpa-panel gpa-empty-state"><h2>No subjects yet</h2><p>Add subjects first to build a custom calculation.</p><a class="subject-primary-button" href="{% url 'subjects' %}">Go to Subjects</a></section>{% endif %}
+  {% endif %}
+  {{ grade_points|json_script:"gpa-grade-points" }}
+</section>
+<script src="{% static 'planner/js/gpa.js' %}" defer></script>
+{% endblock %}

@@ -1,6 +1,6 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}"><link rel="stylesheet" href="{% static 'planner/css/assignments.css' %}">{% endblock %}
 {% block content %}
 <section class="subject-detail-page">
   <a class="subject-back-link" href="{% url 'subjects' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to subjects</a>
@@ -31,10 +31,34 @@
     </dl>
   </article>
 
-  {# These sections will be connected to their models in a later phase. #}
   <div class="subject-detail-sections">
-    <section class="subject-content-section"><h2>Lectures</h2><p>No lectures added yet.</p></section>
-    <section class="subject-content-section"><h2>Upcoming quizzes &amp; assignments</h2><p>No upcoming quizzes or assignments.</p></section>
+    <section class="subject-content-section subject-lectures-section">
+      <header class="subject-lectures-heading"><h2>Lectures</h2>
+        <a class="subject-primary-button" href="{% url 'lecture_add' %}?subject={{ subject.id }}&amp;term={{ subject.term|urlencode }}&amp;next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add lecture</a>
+      </header>
+      <div class="subject-lecture-list">
+        {% for day in lecture_days %}{% if day.lectures %}<section class="subject-lecture-day"><h3>{{ day.label }}</h3>
+          {% for lecture in day.lectures %}{% include 'planner/_lecture_card.html' %}{% endfor %}
+        </section>{% endif %}{% endfor %}
+        {% if not has_lectures %}<p class="no-lectures">No lectures yet</p>{% endif %}
+      </div>
+    </section>
+    <section class="subject-content-section subject-assessments-section">
+      <header class="subject-assessment-heading"><h2>Upcoming quizzes &amp; assignments</h2>
+        <a class="subject-primary-button" href="{% url 'assessment_add' %}?subject={{ subject.id }}&amp;next={{ safe_next|urlencode }}" data-assessment-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add deadline</a>
+      </header>
+      {% if subject_assessments %}<ul class="subject-assessment-list">
+        {% for assessment in subject_assessments %}<li class="subject-assessment-item">
+          <strong class="subject-assessment-title" title="{{ assessment.title }}">{{ assessment.title }}</strong>
+          {% if assessment.short_note %}<p class="assessment-note" title="{{ assessment.short_note }}">{{ assessment.short_note }}</p>{% endif %}
+          <div class="assessment-meta">
+            <span class="assessment-type-pill">{{ assessment.get_type_display }}</span>
+            <span class="assessment-due {% if assessment.is_overdue %}is-overdue{% endif %}"><i class="fa-regular fa-calendar" aria-hidden="true"></i>{{ assessment.due_label }}</span>
+            <span class="assessment-status-pill {% if assessment.is_overdue %}overdue{% else %}pending{% endif %}">{% if assessment.is_overdue %}Overdue{% else %}Pending{% endif %}</span>
+          </div>
+        </li>{% endfor %}
+      </ul>{% else %}<p class="subject-assessment-empty">No quizzes or assignments yet.</p>{% endif %}
+    </section>
     <section class="subject-content-section"><h2>Notes</h2><p>No notes added yet.</p></section>
   </div>
 
@@ -50,6 +74,8 @@
       </form>
     </div>
   </dialog>
+  {% include 'planner/_lecture_dialogs.html' %}
+  {% include 'planner/_assessment_dialogs.html' %}
 </section>
 <script>
   const deleteButton = document.querySelector(".delete-trigger");
@@ -60,4 +86,6 @@
     if (event.target === removeDialog) removeDialog.close();
   });
 </script>
+<script src="{% static 'planner/js/lecture_dialog.js' %}" defer></script>
+<script src="{% static 'planner/js/assessment_dialog.js' %}" defer></script>
 {% endblock %}

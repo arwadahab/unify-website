@@ -1,10 +1,13 @@
+import json
+
+from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
-from django import forms
 
-from .models import Subject
-from .grades import LETTER_GRADE_CHOICES
-from .terms import term_choices
+from .models import Assessment, GPAStart, Lecture, Subject
+from .grades import GRADE_CHOICES, POINTS, points_for
+from .schedule_utils import find_conflicts
+from .terms import current_term, term_choices, term_sort_key
 
 
 class SignUpForm(UserCreationForm):
@@ -24,17 +27,12 @@ class SignUpForm(UserCreationForm):
 
 class SubjectForm(forms.ModelForm):
     term = forms.ChoiceField(choices=[(term, term) for term in term_choices()])
-    letter_grade = forms.ChoiceField(choices=LETTER_GRADE_CHOICES, required=False)
+    letter_grade = forms.ChoiceField(choices=GRADE_CHOICES, required=False)
+    grade_points = forms.CharField(required=False, widget=forms.TextInput(attrs={"readonly": "readonly"}))
 
     class Meta:
         model = Subject
         fields = ("term", "instructor", "letter_grade", "grade_points")
-        error_messages = {
-            "grade_points": {
-                "min_value": "Enter a value between 0 and 4",
-                "max_value": "Enter a value between 0 and 4",
-            },
-        }
 
     def __init__(self, *args, user=None, **kwargs):
         self.user = user
@@ -43,10 +41,9 @@ class SubjectForm(forms.ModelForm):
             "maxlength": 100,
             "placeholder": "Doctor name (optional)",
         })
-        self.fields["grade_points"].widget.attrs.update({
-            "placeholder": "e.g. 3.7",
-            "inputmode": "decimal",
-        })
+        self.fields["letter_grade"].widget.attrs["data-grade-points"] = json.dumps(
+            {letter: str(points) for letter, points in POINTS.items()}
+        )
 
     def clean(self):
         cleaned_data = super().clean()
@@ -57,4 +54,163 @@ class SubjectForm(forms.ModelForm):
                 existing = existing.exclude(pk=self.instance.pk)
             if existing.exists():
                 self.add_error("term", f"You already have this course in {term}")
+        cleaned_data["grade_points"] = points_for(cleaned_data.get("letter_grade"))
         return cleaned_data
+
+
+class SubjectChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, subject):
+        return f"{subject.course.code} - {subject.course.name}"
+
+
+class LectureForm(forms.ModelForm):
+    subject = SubjectChoiceField(queryset=Subject.objects.none())
+    term = forms.CharField(widget=forms.HiddenInput)
+    remind_before_minutes = forms.TypedChoiceField(
+        choices=Lecture.REMINDER_CHOICES,
+        coerce=lambda value: int(value) if value else None,
+        empty_value=None,
+        required=False,
+    )
+    confirm_overlap = forms.BooleanField(required=False, widget=forms.HiddenInput)
+
+    class Meta:
+        model = Lecture
+        fields = (
+            "subject", "day_of_week", "start_time", "end_time", "room",
+            "remind_before_minutes",
+        )
+
+    def __init__(self, *args, user=None, term=None, locked_subject=None, **kwargs):
+        self.user = user
+        self.locked_subject = locked_subject
+        if term is None and kwargs.get("instance") and kwargs["instance"].pk:
+            term = kwargs["instance"].subject.term
+        self.term = term or ""
+        super().__init__(*args, **kwargs)
+        subjects = Subject.objects.filter(user=user, term=self.term).select_related("course")
+        if locked_subject is not None:
+            subjects = subjects.filter(pk=locked_subject.pk)
+            self.initial["subject"] = locked_subject
+        self.fields["subject"].queryset = subjects
+        self.fields["term"].initial = self.term
+        self.conflicts = []
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start_time = cleaned_data.get("start_time")
+        end_time = cleaned_data.get("end_time")
+        subject = cleaned_data.get("subject")
+
+        if start_time and end_time and end_time <= start_time:
+            self.add_error("end_time", "End time must be after the start time")
+        elif subject and start_time and end_time:
+            self.conflicts = list(find_conflicts(
+                self.user,
+                subject.term,
+                cleaned_data.get("day_of_week"),
+                start_time,
+                end_time,
+                exclude_id=self.instance.pk,
+            ))
+        return cleaned_data
+
+
+class GPAStartForm(forms.ModelForm):
+    gpa = forms.DecimalField(
+        max_digits=3,
+        decimal_places=2,
+        min_value=0,
+        max_value=4,
+        error_messages={
+            "min_value": "Enter a value between 0 and 4",
+            "max_value": "Enter a value between 0 and 4",
+        },
+    )
+
+    class Meta:
+        model = GPAStart
+        fields = ("credits", "gpa")
+        widgets = {
+            "credits": forms.NumberInput(attrs={"step": "0.1", "min": "0"}),
+            "gpa": forms.NumberInput(attrs={"step": "0.01", "min": "0", "max": "4"}),
+        }
+
+
+class GPASnapshotForm(forms.Form):
+    label = forms.CharField(max_length=60, required=False)
+
+
+class AssessmentForm(forms.ModelForm):
+    subject = SubjectChoiceField(
+        queryset=Subject.objects.none(),
+        error_messages={"invalid_choice": "Choose one of your subjects."},
+    )
+    weight = forms.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        required=False,
+        min_value=0,
+        max_value=100,
+        error_messages={
+            "min_value": "Enter a value between 0 and 100",
+            "max_value": "Enter a value between 0 and 100",
+        },
+    )
+    short_note = forms.CharField(
+        required=False,
+        max_length=140,
+        widget=forms.Textarea(attrs={"rows": 2, "maxlength": 140}),
+    )
+    remind_before_minutes = forms.TypedChoiceField(
+        choices=Lecture.REMINDER_CHOICES,
+        coerce=lambda value: int(value) if value else None,
+        empty_value=None,
+        required=False,
+    )
+
+    class Meta:
+        model = Assessment
+        fields = (
+            "subject", "title", "type", "due_at", "weight", "short_note",
+            "remind_before_minutes",
+        )
+        widgets = {
+            "due_at": forms.DateTimeInput(
+                format="%Y-%m-%dT%H:%M",
+                attrs={"type": "datetime-local", "step": "60"},
+            ),
+        }
+
+    def __init__(self, *args, user=None, locked_subject=None, **kwargs):
+        self.user = user
+        self.locked_subject = locked_subject
+        super().__init__(*args, **kwargs)
+        subjects = Subject.objects.filter(user=user).select_related("course")
+        if locked_subject is not None:
+            subjects = subjects.filter(pk=locked_subject.pk)
+            self.initial["subject"] = locked_subject
+            self.fields["subject"].widget = forms.HiddenInput()
+        self.fields["subject"].queryset = subjects
+
+        grouped_subjects = {}
+        for subject in subjects:
+            grouped_subjects.setdefault(subject.term, []).append(subject)
+        ordered_terms = sorted(
+            grouped_subjects,
+            key=lambda term: (0 if term == current_term() else 1, term_sort_key(term)),
+        )
+        self.fields["subject"].choices = [
+            ("", "Choose a subject"),
+            *[
+                (term, [(subject.pk, f"{subject.course.code} - {subject.course.name}")
+                        for subject in grouped_subjects[term]])
+                for term in ordered_terms
+            ],
+        ]
+        if not self.is_bound and not self.instance.pk:
+            self.initial.setdefault("type", Assessment.Type.QUIZ)
+        self.fields["due_at"].label = "Due date and time"
+        self.fields["weight"].label = "Weight (%)"
+        self.fields["short_note"].label = "Short note"
+        self.fields["remind_before_minutes"].label = "Reminder"

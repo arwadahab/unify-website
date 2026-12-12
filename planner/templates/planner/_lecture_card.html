@@ -1,0 +1,16 @@
+<article class="lecture-card {{ lecture.subject.accent }}">
+  <span class="lecture-accent-strip" aria-hidden="true"></span>
+  <div class="lecture-card-copy">
+    <strong>{{ lecture.subject.name }}</strong>
+    <span class="lecture-card-code">{{ lecture.subject.code }}</span>
+    <span class="lecture-card-time">{{ lecture.start_time|time:"H:i" }} - {{ lecture.end_time|time:"H:i" }}</span>
+    {% if lecture.room %}<span class="lecture-card-room"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ lecture.room }}</span>{% endif %}
+  </div>
+  <div class="lecture-card-actions">
+    <a class="subject-icon-button" href="{% url 'lecture_edit' lecture.id %}?next={{ safe_next|urlencode }}" data-lecture-dialog aria-label="Edit {{ lecture.subject.name }} lecture" title="Edit lecture"><i class="fa-solid fa-pencil" aria-hidden="true"></i></a>
+    <form method="post" action="{% url 'lecture_delete' lecture.id %}" class="lecture-delete-form">
+      {% csrf_token %}<input type="hidden" name="next" value="{{ safe_next }}">
+      <button class="subject-icon-button" type="submit" data-confirm-delete aria-label="Delete {{ lecture.subject.name }} lecture" title="Delete lecture"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+    </form>
+  </div>
+</article>

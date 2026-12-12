@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="{% static 'planner/css/components.css' %}">
   {% block extra_css %}{% endblock %}
   <script defer src="{% static 'planner/js/main.js' %}"></script>
+  <script defer src="{% static 'planner/js/grade_points.js' %}"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -26,7 +27,7 @@
         {% for key, label, icon, route in nav_items %}<a class="nav-link {% if active_page == key %}active{% endif %}" href="{% url route %}" {% if active_page == key %}aria-current="page"{% endif %}><i class="fa-solid {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span></a>{% endfor %}
       </nav>
       <div class="sidebar-bottom">
-        <section class="semester-card" aria-label="Current semester progress"><div class="semester-label">Current semester</div><div class="semester-title">Fall 2026</div><div class="progress-track"><div class="progress-fill"></div></div><span class="semester-week">Week 8 of 15</span></section>
+        <section class="semester-card" aria-label="Current semester progress"><div class="semester-label">Current semester</div><div class="semester-title">{{ sidebar_term.name }}</div><div class="progress-track"><div class="progress-fill" style="width: {{ sidebar_term.percent }}%"></div></div><span class="semester-week">{{ sidebar_term.label }}</span></section>
         <div class="profile-row"><div class="avatar" aria-hidden="true">{{ user.get_full_name|default:user.username|slice:":2"|upper }}</div><div class="profile-copy"><div class="profile-name">{{ user.get_full_name|default:user.username }}</div><div class="profile-role">Student</div></div></div>
       </div>
     </aside>

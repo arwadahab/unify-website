@@ -1,27 +1,34 @@
 import json
+import re
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import urlencode, url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from .forms import SignUpForm, SubjectForm
-from .models import Subject, Task
+from .forms import AssessmentForm, GPAStartForm, GPASnapshotForm, LectureForm, SignUpForm, SubjectForm
+from .grades import GRADE_CHOICES, POINTS, counts_in_gpa, points_for
+from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
+from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Subject, Task
+from .assessment_utils import upcoming_assessments
 from .catalog import build_catalog_payload
-from .models import Course
-from .terms import term_choices
+from .schedule_utils import DAY_LABELS, DAY_ORDER, WEEKDAY_TO_DAY, group_by_day, lectures_for_term
+from .terms import current_term, term_choices, term_sort_key
 
 NAV_ITEMS = [
     ("dashboard", "Dashboard", "fa-house", "dashboard"),
     ("subjects", "Subjects", "fa-book-open", "subjects"),
     ("schedule", "Schedule", "fa-calendar-days", "schedule"),
-    ("assignments", "Quizzes & Assignments", "fa-file-lines", "assignments"),
+    ("assignments", "Quizzes & Assignments", "fa-file-lines", "assessments"),
     ("todo", "To-do", "fa-check", "todo"),
     ("gpa", "GPA Calculator", "fa-calculator", "gpa"),
     ("notes", "Notes", "fa-note-sticky", "notes"),
@@ -47,6 +54,419 @@ def dashboard(request):
 def page(request, page_name):
     title, subtitle = PAGE_DETAILS[page_name]
     return render(request, f"planner/{page_name}.html", {"active_page": page_name, "page_title": title, "page_subtitle": subtitle, "nav_items": NAV_ITEMS})
+
+
+@login_required
+def schedule(request):
+    user_subjects = Subject.objects.filter(user=request.user)
+    available_terms = list(user_subjects.order_by().values_list("term", flat=True).distinct())
+    selected_term = request.GET.get("term", current_term())
+    if selected_term not in set(available_terms) | {current_term()}:
+        selected_term = current_term()
+    subjects = user_subjects.filter(term=selected_term).select_related("course")
+    grouped = group_by_day(lectures_for_term(request.user, selected_term))
+    today = WEEKDAY_TO_DAY[timezone.localdate().weekday()]
+    day_cards = [
+        {"key": day, "label": DAY_LABELS[day], "lectures": grouped[day]}
+        for day in DAY_ORDER
+    ]
+    terms = set(available_terms) | {current_term()}
+    term_options = [term for term in term_choices() if term in terms]
+    term_options.extend(sorted(terms - set(term_options)))
+    safe_next = reverse("schedule") + f"?term={selected_term}"
+    return render(request, "planner/schedule.html", {
+        "days": DAY_ORDER,
+        "day_cards": day_cards,
+        "day_labels": DAY_LABELS,
+        "lectures_by_day": grouped,
+        "any_lectures": any(grouped.values()),
+        "today": today,
+        "selected_term": selected_term,
+        "term_options": term_options,
+        "subjects": subjects,
+        "has_subjects": subjects.exists(),
+        "safe_next": safe_next,
+        "active_page": "schedule",
+        "page_title": "Schedule",
+        "page_subtitle": "Your weekly class schedule",
+        "nav_items": NAV_ITEMS,
+    })
+
+
+@login_required
+def assessments(request):
+    user_subjects = Subject.objects.filter(user=request.user).select_related("course")
+    subject_terms = list(user_subjects.order_by().values_list("term", flat=True).distinct())
+    term_options = sorted(set(subject_terms) | {current_term()}, key=term_sort_key)
+    term_options.sort(key=lambda term: (term != current_term(), term_sort_key(term)))
+
+    selected_term = request.GET.get("term", current_term())
+    valid_terms = set(term_options) | {"all"}
+    if selected_term not in valid_terms:
+        selected_term = current_term()
+
+    status = request.GET.get("status", "all")
+    if status not in {"all", "pending", "done"}:
+        status = "all"
+    assessment_type = request.GET.get("type", "all")
+    if assessment_type not in {"all", "quiz", "assignment"}:
+        assessment_type = "all"
+
+    all_items = Assessment.objects.filter(subject__user=request.user)
+    counts = {
+        "all": all_items.count(),
+        "pending": all_items.filter(status=Assessment.Status.PENDING).count(),
+        "done": all_items.filter(status=Assessment.Status.DONE).count(),
+    }
+    pending_count = counts["pending"]
+
+    subject_options = user_subjects
+    if selected_term != "all":
+        subject_options = subject_options.filter(term=selected_term)
+    subject_options = list(subject_options.order_by("term", "course__name"))
+    requested_subject = request.GET.get("subject", "")
+    subject_ids = {str(subject.pk) for subject in subject_options}
+    selected_subject = requested_subject if requested_subject in subject_ids else ""
+
+    filtered_items = all_items.select_related("subject", "subject__course")
+    if status != "all":
+        filtered_items = filtered_items.filter(status=status)
+    if assessment_type != "all":
+        filtered_items = filtered_items.filter(type=assessment_type)
+    if selected_term != "all":
+        filtered_items = filtered_items.filter(subject__term=selected_term)
+    if selected_subject:
+        filtered_items = filtered_items.filter(subject_id=selected_subject)
+
+    pending_items = list(filtered_items.filter(status=Assessment.Status.PENDING).order_by("due_at", "pk"))
+    done_items = list(filtered_items.filter(status=Assessment.Status.DONE).order_by("-due_at", "-pk"))
+    items = pending_items + done_items
+
+    filter_values = {"type": assessment_type, "subject": selected_subject, "term": selected_term}
+    status_urls = {
+        value: f"{reverse('assessments')}?{urlencode({'status': value, **filter_values})}"
+        for value in ("all", "pending", "done")
+    }
+    no_subjects_in_term = (
+        selected_term != "all" and not user_subjects.filter(term=selected_term).exists()
+    )
+    safe_next = request.get_full_path()
+    return render(request, "planner/assignments.html", {
+        "items": items,
+        "counts": counts,
+        "pending_count": pending_count,
+        "status": status,
+        "status_urls": status_urls,
+        "assessment_type": assessment_type,
+        "selected_subject": selected_subject,
+        "subject_options": subject_options,
+        "selected_term": selected_term,
+        "term_options": term_options,
+        "no_subjects_in_term": no_subjects_in_term,
+        "no_assessments_at_all": counts["all"] == 0,
+        "safe_next": safe_next,
+        "active_page": "assignments",
+        "page_title": "Quizzes & Assignments",
+        "page_subtitle": "Track your coursework",
+        "nav_items": NAV_ITEMS,
+    })
+
+
+def _assessment_form_response(request, form, *, next_url, locked_subject=None, status=200):
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    template = "planner/_assessment_form.html" if is_ajax else "planner/assessment_form.html"
+    return render(request, template, {
+        "form": form,
+        "drawer": is_ajax,
+        "form_action": request.get_full_path(),
+        "next_url": next_url,
+        "locked_subject": locked_subject,
+        "page_title": "Edit assessment" if form.instance.pk else "Add assessment",
+        "page_subtitle": "Update the details" if form.instance.pk else "Add a quiz or assignment",
+        "active_page": "assignments",
+        "nav_items": NAV_ITEMS,
+    }, status=status)
+
+
+@login_required
+def assessment_add(request):
+    locked_subject = None
+    subject_id = request.GET.get("subject")
+    if subject_id:
+        locked_subject = get_object_or_404(Subject, pk=subject_id, user=request.user)
+    next_url = _safe_next(request, default=reverse("assessments"))
+
+    if request.method == "POST":
+        form = AssessmentForm(request.POST, user=request.user, locked_subject=locked_subject)
+        if form.is_valid():
+            form.save()
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"ok": True})
+            return redirect(next_url)
+        return _assessment_form_response(
+            request, form, next_url=next_url, locked_subject=locked_subject,
+            status=422 if request.headers.get("X-Requested-With") == "XMLHttpRequest" else 200,
+        )
+
+    form = AssessmentForm(user=request.user, locked_subject=locked_subject)
+    return _assessment_form_response(request, form, next_url=next_url, locked_subject=locked_subject)
+
+
+@login_required
+def assessment_edit(request, assessment_id):
+    assessment = get_object_or_404(
+        Assessment.objects.select_related("subject", "subject__course"),
+        pk=assessment_id,
+        subject__user=request.user,
+    )
+    next_url = _safe_next(request, default=reverse("assessments"))
+
+    if request.method == "POST":
+        form = AssessmentForm(request.POST, instance=assessment, user=request.user)
+        if form.is_valid():
+            form.save()
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"ok": True})
+            return redirect(next_url)
+        return _assessment_form_response(
+            request, form, next_url=next_url,
+            status=422 if request.headers.get("X-Requested-With") == "XMLHttpRequest" else 200,
+        )
+
+    form = AssessmentForm(instance=assessment, user=request.user)
+    return _assessment_form_response(request, form, next_url=next_url)
+
+
+@login_required
+@require_POST
+def assessment_toggle(request, assessment_id):
+    assessment = get_object_or_404(Assessment, pk=assessment_id, subject__user=request.user)
+    assessment.status = (
+        Assessment.Status.PENDING if assessment.is_done else Assessment.Status.DONE
+    )
+    assessment.save(update_fields=["status"])
+    return redirect(_safe_next(request, default=reverse("assessments")))
+
+
+@login_required
+@require_POST
+def assessment_delete(request, assessment_id):
+    assessment = get_object_or_404(Assessment, pk=assessment_id, subject__user=request.user)
+    next_url = _safe_next(request, default=reverse("assessments"))
+    assessment.delete()
+    return redirect(next_url)
+
+
+def _gpa_url(mode="all", term=None, subject_ids=None):
+    query = {"mode": mode}
+    if term:
+        query["term"] = term
+    if subject_ids:
+        query["subject"] = subject_ids
+    return f"{reverse('gpa')}?{urlencode(query, doseq=True)}"
+
+
+def _gpa_row(subject, selected=False):
+    return {
+        "subject": subject,
+        "selected": selected,
+        "counted": counts_in_gpa(subject.letter_grade) and subject.course.credits > 0,
+        "points": points_for(subject.letter_grade),
+        "credit_tenths": subject.course.credits * 10,
+    }
+
+
+@login_required
+def gpa_page(request, start_form=None, force_mode=None):
+    mode = force_mode or request.GET.get("mode", "term")
+    if mode not in {"term", "all", "custom"}:
+        mode = "term"
+
+    user_subjects = Subject.objects.filter(user=request.user).select_related("course")
+    user_terms = set(user_subjects.order_by().values_list("term", flat=True).distinct())
+    term_options = list(user_terms | {current_term()})
+    term_options.sort(key=term_sort_key)
+    selected_term = request.GET.get("term", current_term())
+    if selected_term not in term_options:
+        selected_term = current_term()
+
+    all_subjects = list(user_subjects)
+    all_subjects.sort(key=lambda subject: (
+        term_sort_key(subject.term), subject.course.name.casefold(), subject.course.code.casefold(),
+    ))
+    selected_ids = set()
+    for raw_id in request.GET.getlist("subject"):
+        try:
+            selected_ids.add(int(raw_id))
+        except (TypeError, ValueError):
+            continue
+    custom_subjects = [subject for subject in all_subjects if subject.pk in selected_ids]
+
+    if mode == "term":
+        subjects = list(user_subjects.filter(term=selected_term).order_by("course__name", "course__code"))
+        summary = gpa_summary((subject.letter_grade, subject.course.credits) for subject in subjects)
+    elif mode == "all":
+        subjects = all_subjects
+        summary = gpa_summary((subject.letter_grade, subject.course.credits) for subject in subjects)
+    else:
+        subjects = custom_subjects
+        summary = gpa_summary((subject.letter_grade, subject.course.credits) for subject in subjects)
+
+    start_point = GPAStart.objects.filter(user=request.user).first()
+    if mode == "all" and start_point:
+        summary = with_starting_point(summary, start_point.credits, start_point.gpa)
+
+    rows = [_gpa_row(subject, selected=subject.pk in selected_ids) for subject in subjects]
+    subject_groups = []
+    if mode == "custom":
+        custom_by_term = {}
+        for subject in all_subjects:
+            custom_by_term.setdefault(subject.term, []).append(_gpa_row(subject, subject.pk in selected_ids))
+        subject_groups = [
+            {"term": term, "rows": custom_by_term[term]}
+            for term in sorted(custom_by_term, key=term_sort_key)
+        ]
+
+    breakdown = by_term_breakdown(request.user) if mode == "all" else []
+    snapshots = list(GPASnapshot.objects.filter(user=request.user).order_by("-created_at", "-pk")[:10]) if mode == "all" else []
+    latest_snapshot = snapshots[0] if snapshots else None
+    difference = None
+    if latest_snapshot and summary["gpa"] is not None:
+        difference = round_gpa(summary["gpa"]) - latest_snapshot.gpa
+
+    if start_form is None:
+        start_form = GPAStartForm(
+            instance=start_point,
+            initial={"credits": 0, "gpa": 0},
+        )
+
+    quality_points_display = summary["quality_points"].quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP,
+    )
+    context = {
+        "mode": mode,
+        "selected_term": selected_term,
+        "term_options": term_options,
+        "rows": rows,
+        "subject_groups": subject_groups,
+        "selected_subject_ids": selected_ids,
+        "has_subjects": bool(subjects) if mode != "custom" else bool(all_subjects),
+        "all_subjects": all_subjects,
+        "grade_choices": GRADE_CHOICES,
+        "grade_points": {letter: str(points) for letter, points in POINTS.items()},
+        "summary": summary,
+        "gpa_display": f"{round_gpa(summary['gpa']):.2f}" if summary["gpa"] is not None else "-",
+        "credits_display": f"{summary['credits']:.1f}",
+        "quality_points_display": f"{quality_points_display:.2f}",
+        "subject_count": summary["subject_count"],
+        "has_counted_subjects": summary["subject_count"] > 0 or summary["credits"] > 0,
+        "starting_point": start_point,
+        "start_credits_tenths": int(start_point.credits * 10) if start_point else 0,
+        "start_gpa_hundredths": int(start_point.gpa * 100) if start_point else 0,
+        "start_form": start_form,
+        "breakdown": breakdown,
+        "snapshots": snapshots,
+        "latest_snapshot": latest_snapshot,
+        "snapshot_difference": difference,
+        "snapshot_difference_display": f"{difference:+.2f}" if difference is not None else "",
+        "page_title": "GPA Calculator",
+        "page_subtitle": "Monitor your academic progress",
+        "active_page": "gpa",
+        "nav_items": NAV_ITEMS,
+    }
+    return render(request, "planner/gpa.html", context)
+
+
+@login_required
+@require_POST
+def gpa_save_grades(request):
+    mode = request.POST.get("mode", "term")
+    if mode not in {"term", "all"}:
+        mode = "term"
+    term = request.POST.get("term", current_term())
+    grade_values = {value for value, _ in GRADE_CHOICES}
+    submitted = []
+    for key in request.POST:
+        if not key.startswith("grade_"):
+            continue
+        match = re.fullmatch(r"grade_(\d+)", key)
+        if not match:
+            return HttpResponseBadRequest("Invalid subject id.")
+        letter = request.POST.get(key)
+        if letter not in grade_values:
+            return HttpResponseBadRequest("Choose a valid letter grade.")
+        submitted.append((int(match.group(1)), letter))
+
+    ids = {subject_id for subject_id, _ in submitted}
+    subjects = {
+        subject.pk: subject
+        for subject in Subject.objects.filter(user=request.user, pk__in=ids)
+    }
+    if ids != set(subjects):
+        raise Http404
+    for subject_id, letter in submitted:
+        subject = subjects[subject_id]
+        subject.letter_grade = letter
+        subject.grade_points = points_for(letter)
+        subject.save(update_fields=["letter_grade", "grade_points"])
+
+    messages.success(request, "Grades saved.")
+    return redirect(_gpa_url(mode=mode, term=term))
+
+
+@login_required
+@require_POST
+def gpa_start(request):
+    start_point = GPAStart.objects.filter(user=request.user).first()
+    if request.POST.get("action") == "clear":
+        if start_point:
+            start_point.delete()
+        messages.success(request, "Starting point cleared.")
+        return redirect(_gpa_url("all"))
+
+    form = GPAStartForm(request.POST, instance=start_point)
+    if not form.is_valid():
+        return gpa_page(request, start_form=form, force_mode="all")
+    start_point = form.save(commit=False)
+    start_point.user = request.user
+    start_point.save()
+    messages.success(request, "Starting point saved.")
+    return redirect(_gpa_url("all"))
+
+
+@login_required
+@require_POST
+def gpa_save_snapshot(request):
+    form = GPASnapshotForm(request.POST)
+    if not form.is_valid():
+        return HttpResponseBadRequest("Enter a valid snapshot label.")
+    subjects = Subject.objects.filter(user=request.user).select_related("course")
+    summary = gpa_summary((subject.letter_grade, subject.course.credits) for subject in subjects)
+    start_point = GPAStart.objects.filter(user=request.user).first()
+    if start_point:
+        summary = with_starting_point(summary, start_point.credits, start_point.gpa)
+    if summary["gpa"] is None:
+        messages.error(request, "Add grades before saving a cumulative GPA.")
+        return redirect(_gpa_url("all"))
+
+    GPASnapshot.objects.create(
+        user=request.user,
+        label=form.cleaned_data["label"].strip(),
+        gpa=round_gpa(summary["gpa"]),
+        total_credits=summary["credits"].quantize(Decimal("0.1")),
+        quality_points=summary["quality_points"].quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+    )
+    messages.success(request, "Cumulative GPA saved.")
+    return redirect(_gpa_url("all"))
+
+
+@login_required
+@require_POST
+def gpa_snapshot_delete(request, snapshot_id):
+    snapshot = get_object_or_404(GPASnapshot, pk=snapshot_id, user=request.user)
+    snapshot.delete()
+    messages.success(request, "Saved GPA deleted.")
+    return redirect(_gpa_url("all"))
 
 
 def signup(request):
@@ -164,14 +584,133 @@ def subjects(request):
 def subject_detail(request, subject_id):
     subject = get_object_or_404(Subject.objects.select_related("course"), id=subject_id, user=request.user)
     placements = subject.course.program_placements.all()
+    subject_assessments = Assessment.objects.filter(
+        subject=subject,
+        subject__user=request.user,
+        status=Assessment.Status.PENDING,
+    ).select_related("subject", "subject__course").order_by("due_at", "pk")[:5]
+    lectures_by_day = group_by_day(Lecture.objects.filter(
+        subject=subject,
+        subject__user=request.user,
+    ).select_related("subject", "subject__course"))
+    lecture_days = [
+        {"key": day, "label": DAY_LABELS[day], "lectures": lectures_by_day[day]}
+        for day in DAY_ORDER
+    ]
     return render(request, "planner/subject_detail.html", {
         "subject": subject,
         "placements": placements,
+        "lecture_days": lecture_days,
+        "has_lectures": any(lectures_by_day.values()),
+        "subject_assessments": subject_assessments,
+        "day_labels": DAY_LABELS,
+        "lectures_by_day": lectures_by_day,
+        "safe_next": request.get_full_path(),
         "active_page": "subjects",
         "page_title": subject.name,
         "page_subtitle": subject.term,
         "nav_items": NAV_ITEMS,
     })
+
+
+def _safe_next(request, default=None):
+    candidate = request.POST.get("next") or request.GET.get("next")
+    if candidate and url_has_allowed_host_and_scheme(
+        candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return candidate
+    return default or reverse("schedule")
+
+
+def _lecture_form_response(request, form, *, term, next_url, locked_subject=None, status=200):
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    template = "planner/_lecture_form.html" if is_ajax else "planner/lecture_form.html"
+    context = {
+        "form": form,
+        "drawer": is_ajax,
+        "form_action": request.get_full_path(),
+        "term": term,
+        "next_url": next_url,
+        "locked_subject": locked_subject,
+        "warning": bool(form.conflicts and not form.cleaned_data.get("confirm_overlap")),
+        "active_page": "schedule",
+        "page_title": "Edit lecture" if form.instance.pk else "Add lecture",
+        "page_subtitle": "Update lecture details" if form.instance.pk else "Add a class to your schedule",
+        "nav_items": NAV_ITEMS,
+    }
+    return render(request, template, context, status=status)
+
+
+@login_required
+def lecture_add(request):
+    locked_subject = None
+    locked_subject_id = request.GET.get("subject")
+    if locked_subject_id:
+        locked_subject = get_object_or_404(Subject, pk=locked_subject_id, user=request.user)
+    term = locked_subject.term if locked_subject else (
+        request.POST.get("term") or request.GET.get("term") or current_term()
+    )
+    next_url = _safe_next(request, default=f"{reverse('schedule')}?{urlencode({'term': term})}")
+    if request.method == "POST":
+        form = LectureForm(
+            request.POST, user=request.user, term=term, locked_subject=locked_subject,
+        )
+        if form.is_valid():
+            if form.conflicts and not form.cleaned_data.get("confirm_overlap"):
+                return _lecture_form_response(
+                    request, form, term=term, next_url=next_url,
+                    locked_subject=locked_subject,
+                )
+            form.save()
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"ok": True, "redirect": next_url})
+            return redirect(next_url)
+        return _lecture_form_response(
+            request, form, term=term, next_url=next_url,
+            locked_subject=locked_subject,
+            status=422 if request.headers.get("X-Requested-With") == "XMLHttpRequest" else 200,
+        )
+
+    form = LectureForm(user=request.user, term=term, locked_subject=locked_subject)
+    return _lecture_form_response(request, form, term=term, next_url=next_url, locked_subject=locked_subject)
+
+
+@login_required
+def lecture_edit(request, lecture_id):
+    lecture = get_object_or_404(
+        Lecture.objects.select_related("subject", "subject__course"),
+        pk=lecture_id,
+        subject__user=request.user,
+    )
+    term = lecture.subject.term
+    next_url = _safe_next(request, default=f"{reverse('schedule')}?{urlencode({'term': term})}")
+    if request.method == "POST":
+        form = LectureForm(request.POST, instance=lecture, user=request.user, term=term)
+        if form.is_valid():
+            if form.conflicts and not form.cleaned_data.get("confirm_overlap"):
+                return _lecture_form_response(request, form, term=term, next_url=next_url)
+            form.save()
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"ok": True, "redirect": next_url})
+            return redirect(next_url)
+        return _lecture_form_response(
+            request, form, term=term, next_url=next_url,
+            status=422 if request.headers.get("X-Requested-With") == "XMLHttpRequest" else 200,
+        )
+
+    form = LectureForm(instance=lecture, user=request.user, term=term)
+    return _lecture_form_response(request, form, term=term, next_url=next_url)
+
+
+@login_required
+@require_POST
+def lecture_delete(request, lecture_id):
+    lecture = get_object_or_404(Lecture, pk=lecture_id, subject__user=request.user)
+    next_url = _safe_next(request)
+    lecture.delete()
+    return redirect(next_url)
 
 
 @login_required

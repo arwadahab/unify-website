@@ -1,0 +1,15 @@
+<dialog class="lecture-dialog" id="lecture-dialog" aria-label="Lecture details">
+  <div class="lecture-dialog-content" id="lecture-dialog-content"></div>
+</dialog>
+<dialog class="lecture-confirm-dialog" id="lecture-confirm-dialog" aria-labelledby="lecture-confirm-title">
+  <h2 id="lecture-confirm-title">Delete this lecture?</h2>
+  <p>This lecture will be removed from your schedule.</p>
+  <div class="lecture-confirm-actions">
+    <button class="subject-secondary-button" type="button" data-cancel-lecture-delete>Cancel</button>
+    <form method="post" id="lecture-confirm-form">
+      {% csrf_token %}
+      <input type="hidden" name="next" id="lecture-delete-next">
+      <button class="subject-danger-button" type="submit">Delete</button>
+    </form>
+  </div>
+</dialog>

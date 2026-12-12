@@ -39,7 +39,7 @@
       <div class="subject-form-field {% if form.grade_points.errors %}has-error{% endif %}">
         <label for="{{ form.grade_points.id_for_label }}">Grade points <span>(optional)</span></label>
         {{ form.grade_points }}
-        <small>e.g. 3.7</small>
+        <small>Calculated from the letter grade</small>
         {% for error in form.grade_points.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
       </div>
     </div>

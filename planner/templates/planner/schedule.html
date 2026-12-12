@@ -1,1 +1,38 @@
-{% extends 'planner/base.html' %}{% load static %}{% block content %}<div class="page-intro"><div><h1>Schedule</h1><p>Your weekly class schedule</p></div></div><section class="card placeholder-card"><h2>Schedule</h2></section>{% endblock %}
+{% extends 'planner/base.html' %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}">{% endblock %}
+{% block content %}
+<section class="schedule-page">
+  <div class="page-intro schedule-intro">
+    <div><h1>Schedule</h1><p>Your weekly class schedule</p></div>
+    <div class="schedule-toolbar">
+      <form method="get" class="schedule-term-form">
+        <label for="schedule-term">Term</label>
+        <select id="schedule-term" name="term" class="schedule-term-select" onchange="this.form.submit()">
+          {% for term in term_options %}<option value="{{ term }}" {% if term == selected_term %}selected{% endif %}>{{ term }}</option>{% endfor %}
+        </select>
+        <button class="schedule-filter-button" type="submit">Show</button>
+      </form>
+      {% if has_subjects %}<a class="subject-primary-button schedule-add-button" href="{% url 'lecture_add' %}?term={{ selected_term|urlencode }}&amp;next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add lecture</a>{% endif %}
+    </div>
+  </div>
+
+  {% if not has_subjects %}
+    <section class="schedule-empty card"><span class="schedule-empty-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><h2>Add your subjects first</h2><p>Add subjects to this term before scheduling lectures.</p><a class="subject-primary-button" href="{% url 'subjects' %}">Go to Subjects</a></section>
+  {% else %}
+    {% if not any_lectures %}<section class="schedule-empty card"><h2>No lectures yet</h2><p>Add lectures to see your week here.</p><a class="subject-primary-button" href="{% url 'lecture_add' %}?term={{ selected_term|urlencode }}&amp;next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add lecture</a></section>{% endif %}
+    <div class="schedule-week">
+      {% for day in day_cards %}
+        <section class="schedule-day {% if day.key == today %}today-day{% endif %}" aria-labelledby="schedule-{{ day.key }}">
+          <header class="schedule-day-heading"><h2 id="schedule-{{ day.key }}">{{ day.label }}</h2>{% if day.key == today %}<span>Today</span>{% endif %}</header>
+          <div class="schedule-day-lectures">
+            {% for lecture in day.lectures %}{% include 'planner/_lecture_card.html' %}{% empty %}<p class="no-lectures">No lectures</p>{% endfor %}
+          </div>
+        </section>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% include 'planner/_lecture_dialogs.html' %}
+</section>
+<script src="{% static 'planner/js/lecture_dialog.js' %}" defer></script>
+{% endblock %}

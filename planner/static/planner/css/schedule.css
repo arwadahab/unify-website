@@ -1,0 +1,86 @@
+.schedule-page { display: grid; gap: 20px; }
+.schedule-intro { align-items: flex-end; }
+.schedule-intro h1 { margin: 0; color: var(--text); font-size: 27px; letter-spacing: -.6px; }
+.schedule-intro p { margin: 6px 0 0; color: var(--text-muted); font-size: 14px; }
+.schedule-toolbar { display: flex; align-items: flex-end; gap: 12px; }
+.schedule-term-form { display: flex; align-items: flex-end; gap: 7px; }
+.schedule-term-form label { align-self: center; }
+.schedule-term-form label { color: var(--text-muted); font-size: 11px; font-weight: 700; }
+.schedule-term-select { min-width: 145px; height: 42px; padding: 0 12px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 13px; }
+.schedule-filter-button { min-height: 42px; padding: 0 12px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.schedule-add-button { gap: 8px; min-height: 42px; white-space: nowrap; }
+.schedule-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: start; gap: 11px; }
+.schedule-day { min-width: 0; min-height: 190px; padding: 12px 9px; background: #fff; border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-card); }
+.schedule-day.today-day { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light), var(--shadow-card); }
+.schedule-day-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 2px 10px; border-bottom: 1px solid #edf0f3; }
+.schedule-day-heading h2 { margin: 0; font-size: 12px; }
+.schedule-day-heading > span { padding: 3px 5px; color: var(--primary); background: var(--primary-light); border-radius: 6px; font-size: 8px; font-weight: 800; }
+.schedule-day-lectures { display: grid; align-content: start; gap: 8px; padding-top: 9px; }
+.no-lectures { margin: 8px 2px; color: var(--text-muted); font-size: 11px; }
+.lecture-card { position: relative; display: grid; grid-template-columns: 3px minmax(0, 1fr) auto; gap: 7px; min-width: 0; padding: 8px 6px 8px 0; overflow: hidden; background: var(--subject-tint); border: 1px solid color-mix(in srgb, var(--subject-accent) 15%, white); border-radius: 9px; }
+.lecture-accent-strip { grid-row: 1; grid-column: 1; background: var(--subject-accent); border-radius: 0 4px 4px 0; }
+.lecture-card-copy { display: grid; min-width: 0; gap: 3px; grid-row: 1; grid-column: 2; }
+.lecture-card-copy strong { overflow: hidden; color: var(--text); font-size: 10px; line-height: 1.3; text-overflow: ellipsis; }
+.lecture-card-code { overflow: hidden; color: var(--text-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.lecture-card-time { color: var(--text); font-size: 9px; font-weight: 750; white-space: nowrap; }
+.lecture-card-room { overflow: hidden; color: var(--text-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.lecture-card-room i { margin-right: 3px; }
+.lecture-card-actions { display: flex; flex-direction: column; gap: 1px; grid-row: 1; grid-column: 3; }
+.lecture-card-actions .subject-icon-button { width: 23px; height: 23px; font-size: 10px; background: transparent; }
+.lecture-delete-form { margin: 0; }
+.schedule-empty { display: grid; justify-items: center; padding: 42px 20px; text-align: center; }
+.schedule-empty h2 { margin: 2px 0 0; font-size: 19px; }
+.schedule-empty p { margin: 7px 0 17px; color: var(--text-muted); font-size: 13px; }
+.schedule-empty-icon { display: grid; width: 52px; height: 52px; margin-bottom: 14px; place-items: center; color: var(--primary); background: var(--primary-light); border-radius: 15px; font-size: 20px; }
+.lecture-dialog { width: min(500px, calc(100vw - 28px)); max-width: none; max-height: min(850px, 92dvh); padding: 0; overflow: auto; color: var(--text); background: #fff; border: 1px solid #e9e6e9; border-radius: 18px; box-shadow: 0 24px 80px rgba(20,16,20,.22); }
+.lecture-dialog::backdrop, .lecture-confirm-dialog::backdrop { background: rgba(31,24,29,.4); }
+.lecture-form-card { display: grid; gap: 16px; padding: 22px; }
+.lecture-form-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lecture-form-heading h1, .lecture-form-heading h2 { margin: 0; font-size: 21px; }
+.lecture-form-fields { display: grid; gap: 13px; }
+.lecture-form-fields .subject-form-field input, .lecture-form-fields .subject-form-field select { width: 100%; min-height: 42px; padding: 9px 11px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 9px; font: inherit; font-size: 13px; }
+.lecture-form-fields .subject-form-field input:focus, .lecture-form-fields .subject-form-field select:focus { outline: 3px solid var(--primary-light); outline-offset: 1px; border-color: var(--primary); }
+.lecture-form-fields .subject-form-field .readonly-value { font-size: 12px; }
+.lecture-time-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lecture-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; padding-top: 5px; }
+.lecture-overlap-warning { padding: 12px 14px; color: #754b0a; background: #fff7e7; border: 1px solid #f4d694; border-radius: 10px; font-size: 12px; }
+.lecture-overlap-warning ul { display: grid; gap: 4px; padding-left: 19px; margin: 8px 0; }
+.lecture-overlap-warning p { margin: 8px 0 0; }
+.lecture-confirm-dialog { width: min(390px, calc(100vw - 30px)); padding: 23px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 24px 80px rgba(20,16,20,.22); }
+.lecture-confirm-dialog h2 { margin: 0; font-size: 19px; }
+.lecture-confirm-dialog p { margin: 9px 0 20px; color: var(--text-muted); font-size: 13px; }
+.lecture-confirm-actions { display: flex; justify-content: flex-end; gap: 9px; }
+.lecture-confirm-actions form { margin: 0; }
+.lecture-edit-page { max-width: 650px; margin: 0 auto; }
+.subject-lectures-section { grid-column: 1 / -1; }
+.subject-lectures-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.subject-lectures-heading h2 { margin: 0; }
+.subject-lectures-heading .subject-primary-button { gap: 7px; }
+.subject-lecture-list { display: grid; gap: 14px; margin-top: 16px; }
+.subject-lecture-day { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: start; gap: 10px; }
+.subject-lecture-day h3 { margin: 8px 0 0; color: var(--text-muted); font-size: 11px; }
+.subject-lecture-day .lecture-card { grid-template-columns: 3px minmax(0, 1fr) auto; max-width: 500px; }
+.subject-lecture-day .lecture-card-copy strong { font-size: 12px; }
+.subject-lecture-day .lecture-card-code, .subject-lecture-day .lecture-card-time, .subject-lecture-day .lecture-card-room { font-size: 10px; }
+.subject-lecture-day .lecture-card-actions { flex-direction: row; }
+
+@media (max-width: 1100px) {
+  .schedule-week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .schedule-intro { align-items: stretch; flex-direction: column; gap: 15px; }
+  .schedule-toolbar { align-items: flex-end; justify-content: space-between; }
+  .schedule-week { display: flex; flex-direction: column; gap: 12px; }
+  .schedule-day { width: 100%; min-height: 0; padding: 13px; }
+  .schedule-day.today-day { order: -1; }
+  .schedule-day-heading h2 { font-size: 13px; }
+  .schedule-day-lectures { gap: 7px; }
+  .lecture-card { grid-template-columns: 3px minmax(0, 1fr) auto; }
+  .lecture-card-copy strong { font-size: 12px; }
+  .lecture-card-code, .lecture-card-time, .lecture-card-room { font-size: 10px; }
+  .lecture-card-actions { flex-direction: row; }
+  .subject-lecture-day { grid-template-columns: 1fr; gap: 6px; }
+  .subject-lecture-day h3 { margin: 2px 0; }
+  .lecture-dialog { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 92dvh; margin: auto 0 0; border-radius: 18px 18px 0 0; }
+  .lecture-form-card { padding: 19px; }
+}
