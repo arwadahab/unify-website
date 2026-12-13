@@ -1,5 +1,27 @@
 # Development history
 
+## 2026-12-13 — Student code account identity
+
+- Added nullable one-to-one `UserProfile.code` and additive migration `planner.0009_userprofile`; the migration contains only `CreateModel` and was not applied to `db.sqlite3`.
+- Added one shared student-code normalizer/validator: trim, uppercase, 3–32 ASCII letters/digits/hyphens/underscores, case-insensitive uniqueness, and cross-checks against other users' usernames.
+- Changed sign-up to collect first/last name, code, username, and password confirmation, creating the user and profile atomically without changing existing email values.
+- Added username-or-code authentication after ModelBackend, safe empty-code reads, and code display in the topbar and Settings profile; Settings lets existing users add a code once, then locks it.
+- Added account-flow regression tests and documented the email-based password-reset limitation.
+- Validation: baseline planner suite passed 120 tests; focused account tests pass 17 tests; all 127 planner tests pass after the change. Migration consistency check reports no model changes missing from migrations. No production migration or data update was run.
+
+## 2026-12-13 — Fix Notes Add dialog trigger
+
+- Corrected the Add note handler to select the existing `#note-add-content` container, matching the Notes dialog markup and preventing a null-element error before `showModal()`.
+- Added an empty-state regression test for the Add trigger, dialog/container, and Notes script; updated a stale Subjects badge assertion to reflect the separately requested removal of the visible “All terms” caption.
+- Validation: all 118 planner tests pass, the new empty-state test passes, and `node --check planner/static/planner/js/note_dialog.js` passes. No model, migration, or database changes were made.
+
+## 2026-12-13 — Cumulative credit-hours badge
+
+- Replaced the Subjects header's subject-count badge with the signed-in user's database-aggregated total of related `Course.credits` across all terms; term tab counts remain subject counts.
+- Added an accessible total label, an “All terms” caption, singular/plural wording, and compact responsive badge styling.
+- Added regression coverage for term and search independence, user ownership, capitalization variants, empty users, formatting, and unchanged tab counts.
+- Validation: 10 focused current-term tests pass before the full planner suite; the required NULL/empty-value case cannot be represented because `Course.credits` is a non-null positive integer field. No model, migration, or stored-data changes were made.
+
 ## 2026-12-13
 
 - Connected dashboard lecture, GPA, deadline, overdue, and task cards to live user-scoped data through `planner/dashboard_utils.py` and individual template partials.

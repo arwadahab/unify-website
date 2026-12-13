@@ -9,7 +9,12 @@
       <p>Everything for each course in one place.</p>
     </div>
     <div class="subjects-heading-actions">
-      <div class="subject-total"><strong>{{ total_count }}</strong><span>subjects</span></div>
+      <div class="subject-total" title="Total credit hours across all terms: {{ total_credit_hours }}" aria-label="Total credit hours across all terms: {{ total_credit_hours }}">
+        <strong>{{ total_credit_hours|floatformat:"-1" }}</strong>
+        <div class="subject-total-copy">
+          <span>credit hour{% if total_credit_hours != 1 %}s{% endif %}</span>
+        </div>
+      </div>
       <button class="subject-primary-button open-add-subjects" type="button">+ Add subject</button>
     </div>
   </header>

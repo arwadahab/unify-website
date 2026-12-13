@@ -358,7 +358,7 @@
       wrapper.innerHTML = html;
       const form = wrapper.querySelector('[data-ajax-note-form]');
       if (!form) return;
-      addDialog.querySelector('[data-note-add-content]').replaceChildren(form);
+      addDialog.querySelector('#note-add-content').replaceChildren(form);
       filterAddLectures(addDialog);
       addDialog.showModal();
       return;

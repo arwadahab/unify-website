@@ -90,7 +90,7 @@
   .menu-overlay.visible { display: block; position: fixed; inset: 0; z-index: 15; background: rgba(22,30,48,.28); }
 }
 @media (max-width: 540px) {
-  .top-email, .top-chevron { display: none; }
+  .top-chevron { display: none; }
   .topbar { min-height: 66px; }
   .main-content { padding: 20px 14px 32px; }
   .page-intro { align-items: flex-start; }

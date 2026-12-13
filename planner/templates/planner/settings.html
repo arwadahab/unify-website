@@ -25,7 +25,8 @@
     <div class="settings-card-heading"><div><h2 id="overview-heading">Account overview</h2><p>Information currently stored for your account.</p></div></div>
     <p class="settings-joined">Joined {{ user.date_joined|date:"F j, Y" }}</p>
     <dl class="settings-counts">
-      <div><dt>Subjects</dt><dd>{{ account_counts.subjects }}</dd></div><div><dt>Lectures</dt><dd>{{ account_counts.lectures }}</dd></div>
+      <div><dt>Subjects</dt><dd>{{ account_counts.subjects }}</dd></div><div><dt>Credit hours</dt><dd>{{ total_credit_hours|floatformat:"-1" }}</dd></div>
+      <div><dt>Lectures</dt><dd>{{ account_counts.lectures }}</dd></div>
       <div><dt>Assessments pending</dt><dd>{{ account_counts.assessments_pending }}</dd></div><div><dt>Assessments done</dt><dd>{{ account_counts.assessments_done }}</dd></div>
       <div><dt>Tasks</dt><dd>{{ account_counts.tasks }}</dd></div><div><dt>Notes</dt><dd>{{ account_counts.notes }}</dd></div>
     </dl>

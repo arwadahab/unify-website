@@ -1,12 +1,15 @@
 from django.conf import settings
 from django.utils import timezone
 
+from .account_utils import get_user_code
+
 
 def sidebar_term(request):
     today = timezone.localdate()
     start = settings.SEMESTER_START
     weeks = settings.SEMESTER_WEEKS
     days_from_start = (today - start).days
+    user_code = get_user_code(getattr(request, "user", None))
 
     if days_from_start < 0:
         days_until_start = -days_from_start
@@ -18,6 +21,7 @@ def sidebar_term(request):
                 "percent": 0,
                 "label": f"Starts in {days_until_start} days",
             },
+            "user_code": user_code,
         }
 
     week = min(days_from_start // 7 + 1, weeks)
@@ -31,4 +35,5 @@ def sidebar_term(request):
             "percent": percent,
             "label": label,
         },
+        "user_code": user_code,
     }

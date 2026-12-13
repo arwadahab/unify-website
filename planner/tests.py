@@ -14,6 +14,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command, CommandError
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
+from django.template import Template, Context
 from django.utils import timezone
 from django.urls import reverse
 
@@ -21,11 +22,11 @@ from .forms import AssessmentForm, LectureForm, NoteForm, ProfileForm, SignUpFor
 from .context_processors import sidebar_term
 from .grades import letter_for_percent
 from .catalog import build_catalog_payload
-from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, ProgramCourse, Subject, Task
+from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, ProgramCourse, Subject, Task, UserProfile
 from .assessment_utils import due_date_label, overdue_assessments, upcoming_assessments
 from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
 from .schedule_utils import DAY_ORDER, find_conflicts, group_by_day, today_lectures
-from .terms import canonical_term, current_term, is_current_term, same_term, term_choices, term_sort_key
+from .terms import canonical_term, current_term, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
@@ -48,25 +49,57 @@ class SettingsTests(TestCase):
         self.assertRedirects(response, f"{reverse('login')}?next={self.settings_url}")
         self.assertTrue(get_user_model().objects.filter(pk=self.user.pk).exists())
 
-    def test_profile_update_saves_name_and_email(self):
+    def test_profile_update_saves_name_and_adds_code_without_changing_email(self):
         self.client.force_login(self.user)
+        editable_page = self.client.get(self.settings_url)
+        self.assertContains(editable_page, 'id="id_code"')
+        self.assertFalse(editable_page.context["profile_form"].fields["code"].disabled)
+        self.assertNotContains(editable_page, 'name="email"')
         response = self.client.post(self.settings_url, {
-            "form_action": "profile", "first_name": "Ada", "last_name": "Lovelace", "email": "ada@example.com",
+            "form_action": "profile", "first_name": "Ada", "last_name": "Lovelace", "code": " ada-101 ",
         })
         self.assertRedirects(response, self.settings_url)
         self.user.refresh_from_db()
-        self.assertEqual((self.user.first_name, self.user.last_name, self.user.email), ("Ada", "Lovelace", "ada@example.com"))
+        self.assertEqual((self.user.first_name, self.user.last_name, self.user.email), ("Ada", "Lovelace", "me@example.com"))
+        self.assertEqual(self.user.profile.code, "ADA-101")
+        locked_page = self.client.get(self.settings_url)
+        self.assertContains(locked_page, 'id="id_code"')
+        self.assertTrue(locked_page.context["profile_form"].fields["code"].disabled)
 
-    def test_profile_email_duplicate_case_insensitive_and_own_email_allowed(self):
-        form = ProfileForm({"first_name": "", "last_name": "", "email": "OTHER@EXAMPLE.COM"}, instance=self.user)
+    def test_profile_rejects_another_users_code_and_locks_saved_code(self):
+        UserProfile.objects.create(user=self.other_user, code="OTHER-101")
+        form = ProfileForm({"first_name": "", "last_name": "", "code": " other-101 "}, instance=self.user)
         self.assertFalse(form.is_valid())
-        own_form = ProfileForm({"first_name": "", "last_name": "", "email": "ME@EXAMPLE.COM"}, instance=self.user)
-        self.assertTrue(own_form.is_valid(), own_form.errors)
+        self.assertIn("code", form.errors)
 
-    def test_signup_rejects_duplicate_email_case_insensitively(self):
-        form = SignUpForm({"username": "third", "email": "OTHER@EXAMPLE.COM", "password1": "StrongPass123!", "password2": "StrongPass123!"})
-        self.assertFalse(form.is_valid())
-        self.assertIn("email", form.errors)
+        UserProfile.objects.create(user=self.user, code="SET-101")
+        locked_form = ProfileForm({"first_name": "Updated", "last_name": "Name", "code": "OTHER-101"}, instance=self.user)
+        self.assertTrue(locked_form.fields["code"].disabled)
+        self.assertTrue(locked_form.is_valid(), locked_form.errors)
+        locked_form.save()
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.profile.code, "SET-101")
+
+    def test_signup_rejects_duplicate_code_and_username_code_collisions(self):
+        UserProfile.objects.create(user=self.other_user, code="OTHER-101")
+        payload = {
+            "first_name": "Third", "last_name": "Student", "username": "third",
+            "code": " other-101 ", "password1": "StrongPass123!", "password2": "StrongPass123!",
+        }
+        duplicate = SignUpForm(payload)
+        self.assertFalse(duplicate.is_valid())
+        self.assertIn("code", duplicate.errors)
+
+        payload["code"] = "OTHER-SETTINGS"
+        username_collision = SignUpForm(payload)
+        self.assertFalse(username_collision.is_valid())
+        self.assertIn("code", username_collision.errors)
+
+        payload["code"] = "NEW-101"
+        payload["username"] = "other-101"
+        code_collision = SignUpForm(payload)
+        self.assertFalse(code_collision.is_valid())
+        self.assertIn("username", code_collision.errors)
 
     def test_password_change_correct_and_wrong_old_password(self):
         self.client.force_login(self.user)
@@ -165,6 +198,154 @@ class SettingsTests(TestCase):
                 response = self.client.post(self.settings_url, {"form_action": "delete", "password": "test-pass-123", "confirm": "on"})
                 self.assertContains(response, "cannot be deleted from this page")
                 self.assertTrue(get_user_model().objects.filter(pk=elevated_user.pk).exists())
+
+
+@override_settings(CURRENT_TERM="Fall 2027")
+class SettingsCreditHoursTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(username="credit-owner", password="pass123")
+        self.other_user = user_model.objects.create_user(username="credit-other", password="pass123")
+        self.client.force_login(self.user)
+
+    def make_subject(self, user, code, term, credits):
+        course = Course.objects.create(code=code, name=f"Course {code}", credits=credits)
+        return Subject.objects.create(user=user, course=course, term=term)
+
+    def test_settings_counts_all_terms_matches_subjects_badge_and_excludes_other_users(self):
+        self.make_subject(self.user, "UP101", "Fall 2027", 3)
+        self.make_subject(self.user, "LOW101", "fall 2027", 4)
+        self.make_subject(self.user, "OLD101", "Spring 2026", 2)
+        self.make_subject(self.other_user, "PRIV1", "Fall 2027", 12)
+
+        settings_response = self.client.get(reverse("settings"), {"term": "Fall 2027", "q": "no-match"})
+        subjects_response = self.client.get(reverse("subjects"), {"term": "all", "q": "no-match"})
+
+        self.assertEqual(settings_response.context["account_counts"]["subjects"], 3)
+        self.assertEqual(settings_response.context["total_credit_hours"], 9)
+        self.assertEqual(subjects_response.context["total_count"], 3)
+        self.assertEqual(subjects_response.context["total_credit_hours"], 9)
+        self.assertContains(settings_response, "<dt>Credit hours</dt><dd>9</dd>")
+        self.assertNotContains(settings_response, "9.0")
+        self.assertEqual(settings_response.context["account_counts"]["lectures"], 0)
+
+    def test_settings_shows_zero_subjects_and_credit_hours_for_empty_user(self):
+        response = self.client.get(reverse("settings"))
+
+        self.assertEqual(response.context["account_counts"]["subjects"], 0)
+        self.assertEqual(response.context["total_credit_hours"], 0)
+        self.assertContains(response, "<dt>Credit hours</dt><dd>0</dd>")
+
+
+@override_settings(CURRENT_TERM="Fall 2027", PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class AccountCodeFlowTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="code-student", email="private@example.com", password="StrongPass123!",
+            first_name="Code", last_name="Student",
+        )
+        self.other_user = get_user_model().objects.create_user(
+            username="other-code-student", email="other@example.com", password="StrongPass123!",
+        )
+
+    def signup_payload(self, **updates):
+        payload = {
+            "first_name": "New", "last_name": "Student", "code": " abc-123 ",
+            "username": "new-student", "password1": "StrongPass123!", "password2": "StrongPass123!",
+        }
+        payload.update(updates)
+        return payload
+
+    def test_signup_creates_profile_and_logs_in_without_email(self):
+        signup_page = self.client.get(reverse("signup"))
+        self.assertContains(signup_page, 'autocomplete="new-password"')
+        self.assertNotContains(signup_page, 'name="email"')
+        response = self.client.post(reverse("signup"), self.signup_payload())
+
+        self.assertRedirects(response, reverse("dashboard"))
+        user = get_user_model().objects.get(username="new-student")
+        self.assertEqual((user.first_name, user.last_name, user.email), ("New", "Student", ""))
+        self.assertEqual(user.profile.code, "ABC-123")
+        self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
+
+    def test_signup_requires_names_and_valid_code_format(self):
+        for field, value in (("first_name", ""), ("last_name", ""), ("code", "AB"), ("code", "A" * 33), ("code", "AB C"), ("code", "A.BC")):
+            with self.subTest(field=field, value=value):
+                form = SignUpForm(self.signup_payload(**{field: value}))
+                self.assertFalse(form.is_valid())
+                self.assertIn(field, form.errors)
+        self.assertNotIn("email", SignUpForm().fields)
+
+    def test_login_accepts_username_or_code_and_uses_generic_errors(self):
+        UserProfile.objects.create(user=self.user, code="STU-101")
+        login_url = reverse("login")
+        login_page = self.client.get(login_url)
+        self.assertContains(login_page, "Username or code")
+        self.assertContains(login_page, 'autocomplete="username"')
+
+        by_username = self.client.post(login_url, {"username": "CODE-STUDENT", "password": "StrongPass123!"})
+        self.assertRedirects(by_username, reverse("dashboard"))
+        self.client.logout()
+        by_code = self.client.post(login_url, {"username": " stu-101 ", "password": "StrongPass123!"})
+        self.assertRedirects(by_code, reverse("dashboard"))
+        self.client.logout()
+
+        wrong_password = self.client.post(login_url, {"username": "STU-101", "password": "wrong"})
+        unknown_user = self.client.post(login_url, {"username": "UNKNOWN-101", "password": "wrong"})
+        generic_error = "Your username or password was not accepted. Please try again."
+        self.assertContains(wrong_password, generic_error)
+        self.assertContains(unknown_user, generic_error)
+
+    def test_login_without_profile_and_model_backend_admin_login_still_work(self):
+        self.assertTrue(self.client.login(username=self.user.username, password="StrongPass123!"))
+        settings_page = self.client.get(reverse("settings"))
+        dashboard_page = self.client.get(reverse("dashboard"))
+        self.assertEqual(settings_page.status_code, 200)
+        self.assertEqual(dashboard_page.status_code, 200)
+        self.assertNotContains(settings_page, "private@example.com")
+        self.assertNotContains(dashboard_page, "private@example.com")
+        self.assertNotContains(dashboard_page, 'class="top-code"')
+
+        admin_user = get_user_model().objects.create_superuser(
+            username="admin-code-test", email="admin@example.com", password="AdminPass123!",
+        )
+        self.client.logout()
+        self.assertTrue(self.client.login(username=admin_user.username, password="AdminPass123!"))
+
+    def test_topbar_and_settings_show_code_without_email(self):
+        UserProfile.objects.create(user=self.user, code="STU-101")
+        self.client.force_login(self.user)
+
+        dashboard_page = self.client.get(reverse("dashboard"))
+        settings_page = self.client.get(reverse("settings"))
+        self.assertContains(dashboard_page, '<div class="top-code">STU-101</div>')
+        self.assertNotContains(dashboard_page, "private@example.com")
+        self.assertNotContains(settings_page, "private@example.com")
+        self.assertNotContains(settings_page, 'name="email"')
+        self.assertContains(settings_page, 'id="id_code"')
+        self.assertContains(settings_page, "disabled")
+        self.assertContains(settings_page, "readonly")
+
+    def test_signup_rejects_both_directions_of_username_code_collision(self):
+        UserProfile.objects.create(user=self.other_user, code="TAKEN-101")
+
+        code_used_as_username = SignUpForm(self.signup_payload(code="other-code-student"))
+        self.assertFalse(code_used_as_username.is_valid())
+        self.assertIn("code", code_used_as_username.errors)
+
+        username_used_as_code = SignUpForm(self.signup_payload(username="taken-101"))
+        self.assertFalse(username_used_as_code.is_valid())
+        self.assertIn("username", username_used_as_code.errors)
+
+    def test_inactive_user_cannot_authenticate_by_code(self):
+        UserProfile.objects.create(user=self.user, code="STU-101")
+        self.user.is_active = False
+        self.user.save(update_fields=["is_active"])
+
+        response = self.client.post(reverse("login"), {"username": "STU-101", "password": "StrongPass123!"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
@@ -1620,6 +1801,40 @@ class CurrentTermScopeTests(TestCase):
         all_response = self.client.get(reverse("subjects"), {"term": "all"})
         self.assertEqual({subject.pk for subject in all_response.context["subjects"]}, {upper.pk, lower.pk, old.pk})
 
+    def test_cumulative_credit_hours_ignore_term_search_and_other_users(self):
+        upper = self.make_subject(self.user, "UP101", "Fall 2027")
+        lower = self.make_subject(self.user, "LOW101", "fall 2027")
+        old = self.make_subject(self.user, "OLD101", "Spring 2027")
+        self.make_subject(self.other_user, "PRIV1", "Fall 2027")
+        expected_total = upper.course.credits + lower.course.credits + old.course.credits
+
+        default_response = self.client.get(reverse("subjects"))
+        all_response = self.client.get(reverse("subjects"), {"term": "all"})
+        specific_response = self.client.get(reverse("subjects"), {"term": "Spring 2027"})
+        search_response = self.client.get(reverse("subjects"), {"term": "all", "q": "no-match"})
+
+        for response in (default_response, all_response, specific_response, search_response):
+            self.assertEqual(response.context["total_credit_hours"], expected_total)
+            self.assertContains(response, f"Total credit hours across all terms: {expected_total}")
+        self.assertEqual(default_response.context["current_subject_count"], 2)
+        self.assertEqual(all_response.context["total_count"], 3)
+        self.assertEqual(specific_response.context["term_tabs"][0]["count"], 1)
+        self.assertNotContains(default_response, "All terms")
+
+    def test_credit_hour_helper_returns_zero_without_subjects(self):
+        self.assertEqual(total_subject_credit_hours(self.user), 0)
+
+    def test_credit_hour_label_and_number_formatting(self):
+        self.make_subject(self.user, "ONE101", "Fall 2027")
+        one_course = Course.objects.get(code="ONE101")
+        one_course.credits = 1
+        one_course.save(update_fields=["credits"])
+        response = self.client.get(reverse("subjects"))
+        self.assertContains(response, "credit hour</span>")
+        self.assertContains(response, "<strong>1</strong>")
+        self.assertEqual(Template('{{ value|floatformat:"-1" }}').render(Context({"value": 21.0})), "21")
+        self.assertEqual(Template('{{ value|floatformat:"-1" }}').render(Context({"value": 2.5})), "2.5")
+
     def test_new_subject_is_stored_canonically_and_case_variant_is_not_duplicated(self):
         existing = self.make_subject(self.user, "DUP101", "fall 2027")
         new_course = Course.objects.create(code="NEW101", name="New course", credits=4)
@@ -1732,6 +1947,18 @@ class NoteKeepTests(TestCase):
         }
         payload.update(updates)
         return payload
+
+    def test_empty_notes_page_keeps_add_trigger_dialog_container_and_script(self):
+        self.note.delete()
+
+        response = self.client.get(reverse("notes"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No notes in the current semester yet")
+        self.assertContains(response, 'data-note-dialog')
+        self.assertContains(response, 'id="note-add-dialog"')
+        self.assertContains(response, 'id="note-add-content"')
+        self.assertContains(response, '/static/planner/js/note_dialog.js')
 
     def test_note_cards_use_subject_heading_and_have_no_edit_action(self):
         response = self.client.get(reverse("notes"))

@@ -22,9 +22,10 @@
 .subjects-heading h1 { margin: 0; color: var(--text); font-size: 27px; font-weight: 800; letter-spacing: -.7px; }
 .subjects-heading p { margin: 6px 0 0; color: var(--text-muted); font-size: 14px; }
 .subjects-heading-actions { display: flex; align-items: center; gap: 12px; }
-.subject-total { display: flex; align-items: center; gap: 9px; min-height: 58px; padding: 10px 18px; color: #fff; background: var(--primary-dark); border-radius: 14px; }
+.subject-total { display: flex; align-items: center; gap: 9px; min-height: 58px; padding: 9px 15px; color: #fff; background: var(--primary-dark); border-radius: 14px; }
 .subject-total strong { font-size: 25px; line-height: 1; }
-.subject-total span { font-size: 12px; }
+.subject-total-copy { display: flex; }
+.subject-total-copy span { font-size: 12px; white-space: nowrap; }
 .subject-primary-button, .subject-secondary-button, .subject-danger-button { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 17px; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 700; text-decoration: none; cursor: pointer; }
 .subject-primary-button { color: #fff; background: var(--primary); border: 1px solid var(--primary); box-shadow: 0 5px 11px rgba(92,16,16,.12); }
 .subject-primary-button:hover { color: #fff; background: var(--primary-dark); border-color: var(--primary-dark); }

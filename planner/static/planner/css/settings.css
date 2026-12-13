@@ -16,6 +16,7 @@
 .settings-error { color: var(--status-high); font-size: 11px; }
 .settings-joined, .settings-hint, .settings-delete-counts { color: var(--text-muted); font-size: 12px; }
 .settings-counts, .settings-about { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0; }
+.settings-counts div:last-child { grid-column: 1 / -1; }
 .settings-counts div, .settings-about div { display: flex; justify-content: space-between; gap: 8px; padding: 9px 10px; background: var(--bg); border-radius: 8px; }
 .settings-counts dt, .settings-about dt { color: var(--text-muted); font-size: 11px; }
 .settings-counts dd, .settings-about dd { margin: 0; color: var(--text); font-size: 12px; font-weight: 700; text-align: right; }

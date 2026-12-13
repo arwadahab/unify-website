@@ -221,6 +221,18 @@ class GPASnapshot(models.Model):
         return self.label or f"GPA {self.gpa}"
 
 
+class UserProfile(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="profile",
+    )
+    code = models.CharField(max_length=32, unique=True, null=True, blank=True)
+
+    def __str__(self):
+        return self.code or f"Profile for {self.user}"
+
+
 class Assessment(models.Model):
     class Type(models.TextChoices):
         QUIZ = "quiz", "Quiz"

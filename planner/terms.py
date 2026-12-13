@@ -1,6 +1,8 @@
 import re
 
 from django.conf import settings
+from django.db.models import Sum, Value
+from django.db.models.functions import Coalesce
 
 
 SEASON_ORDER = {"Spring": 0, "Summer": 1, "Fall": 2}
@@ -41,6 +43,14 @@ def filter_term_queryset(queryset, term, field="term"):
         return queryset
     target_term = current_term() if str(term).casefold() == "current" else canonical_term(term)
     return queryset.filter(**{f"{field}__iexact": target_term})
+
+
+def total_subject_credit_hours(user):
+    from .models import Subject
+
+    return Subject.objects.filter(user=user).aggregate(
+        total=Coalesce(Sum("course__credits"), Value(0)),
+    )["total"]
 
 
 def term_choices():

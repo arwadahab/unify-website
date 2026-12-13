@@ -3,47 +3,75 @@ import json
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.db import transaction
 
-from .models import Assessment, GPAStart, Lecture, Note, Subject
+from .account_utils import get_user_code, normalize_student_code
+from .models import Assessment, GPAStart, Lecture, Note, Subject, UserProfile
 from .grades import GRADE_CHOICES, POINTS, points_for
 from .schedule_utils import find_conflicts
 from .terms import canonical_term, current_term, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key
 
 
 class SignUpForm(UserCreationForm):
-    email = forms.EmailField(required=True)
+    first_name = forms.CharField(max_length=150, required=True)
+    last_name = forms.CharField(max_length=150, required=True)
+    code = forms.CharField(required=True, widget=forms.TextInput(attrs={"maxlength": 32}))
 
     class Meta(UserCreationForm.Meta):
         model = User
-        fields = ("username", "email")
+        fields = ("first_name", "last_name", "username")
 
-    def clean_email(self):
-        email = self.cleaned_data["email"].strip()
-        if User.objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError("An account with this email address already exists.")
-        return email
+    def clean_code(self):
+        try:
+            return normalize_student_code(self.cleaned_data["code"])
+        except ValidationError as error:
+            raise forms.ValidationError(error.messages) from error
 
-    def save(self, commit=True):
-        user = super().save(commit=False)
-        user.email = self.cleaned_data["email"]
-        if commit:
-            user.save()
-        return user
+    def clean_username(self):
+        username = super().clean_username()
+        if UserProfile.objects.filter(code__iexact=username).exists():
+            raise forms.ValidationError("That username is already used as a student code.")
+        return username
 
 
 class ProfileForm(forms.ModelForm):
-    email = forms.EmailField(required=True)
+    code = forms.CharField(required=True, label="Code", widget=forms.TextInput(attrs={"maxlength": 32}))
 
     class Meta:
         model = User
-        fields = ("first_name", "last_name", "email")
+        fields = ("first_name", "last_name")
 
-    def clean_email(self):
-        email = self.cleaned_data["email"].strip()
-        existing = User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk)
-        if existing.exists():
-            raise forms.ValidationError("An account with this email address already exists.")
-        return email
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        current_code = get_user_code(self.instance)
+        if current_code:
+            self.initial["code"] = current_code
+            self.fields["code"].disabled = True
+            self.fields["code"].widget.attrs["readonly"] = "readonly"
+        self.order_fields(["code", "first_name", "last_name"])
+
+    def clean_code(self):
+        current_code = get_user_code(self.instance)
+        if current_code:
+            return current_code
+        try:
+            return normalize_student_code(self.cleaned_data["code"], user=self.instance)
+        except ValidationError as error:
+            raise forms.ValidationError(error.messages) from error
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        if not commit:
+            return user
+        code = self.cleaned_data["code"]
+        with transaction.atomic():
+            user.save()
+            profile, _ = UserProfile.objects.get_or_create(user=user)
+            if not profile.code:
+                profile.code = code
+                profile.save(update_fields=["code"])
+        return user
 
 
 class DeleteAccountForm(forms.Form):

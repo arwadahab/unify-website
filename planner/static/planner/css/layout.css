@@ -68,7 +68,7 @@
 }
 .top-profile { display: flex; align-items: center; gap: 10px; }
 .top-profile .avatar { width: 38px; height: 38px; }
-.top-email { color: rgba(255,255,255,.82); font-size: 10px; }
+.top-code { color: rgba(255,255,255,.82); font-size: 10px; }
 .top-chevron { margin-left: 28px; color: rgba(255,255,255,.9); font-size: 12px; }
 .mobile-menu { display: none; border: 0; background: transparent; color: #fff; font-size: 18px; cursor: pointer; }
 .main-content { max-width: 1600px; margin: 0 auto; padding: 30px 34px 48px; }

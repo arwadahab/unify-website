@@ -21,11 +21,11 @@ from django.utils.dateparse import parse_datetime
 from .forms import AssessmentForm, DeleteAccountForm, GPAStartForm, GPASnapshotForm, LectureForm, NoteForm, ProfileForm, SignUpForm, SubjectForm
 from .grades import GRADE_CHOICES, POINTS, counts_in_gpa, points_for
 from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
-from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, Subject, Task
+from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, Subject, Task, UserProfile
 from .assessment_utils import upcoming_assessments
 from .catalog import build_catalog_payload
 from .schedule_utils import DAY_LABELS, DAY_ORDER, WEEKDAY_TO_DAY, group_by_day, lectures_for_term
-from .terms import canonical_term, current_term, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key, unique_terms
+from .terms import canonical_term, current_term, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours, unique_terms
 from .dashboard_utils import build_dashboard_context
 from .export_utils import build_user_export
 
@@ -110,6 +110,7 @@ def settings_page(request):
         "delete_form": delete_form,
         "deletion_error": deletion_error,
         "account_counts": _account_counts(request.user),
+        "total_credit_hours": total_subject_credit_hours(request.user),
         "current_term_name": current_term(),
         "semester_start": django_settings.SEMESTER_START,
         "semester_weeks": django_settings.SEMESTER_WEEKS,
@@ -749,8 +750,11 @@ def signup(request):
     if request.method == "POST":
         form = SignUpForm(request.POST)
         if form.is_valid():
-            user = form.save()
-            login(request, user)
+            with transaction.atomic():
+                user = form.save(commit=False)
+                user.save()
+                UserProfile.objects.create(user=user, code=form.cleaned_data["code"])
+            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             return redirect("dashboard")
     else:
         form = SignUpForm()
@@ -851,6 +855,7 @@ def subjects(request):
     return render(request, "planner/subjects.html", {
         "subjects": filtered_subjects,
         "total_count": user_subjects.count(),
+        "total_credit_hours": total_subject_credit_hours(request.user),
         "term_tabs": term_tabs,
         "active_term": "" if term_filter == "all" else term_filter,
         "selected_term": term_filter,
