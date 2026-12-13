@@ -15,6 +15,7 @@ from django.utils.http import urlencode, url_has_allowed_host_and_scheme
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.dateparse import parse_datetime
 
 from .forms import AssessmentForm, DeleteAccountForm, GPAStartForm, GPASnapshotForm, LectureForm, NoteForm, ProfileForm, SignUpForm, SubjectForm
@@ -24,7 +25,7 @@ from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, Su
 from .assessment_utils import upcoming_assessments
 from .catalog import build_catalog_payload
 from .schedule_utils import DAY_LABELS, DAY_ORDER, WEEKDAY_TO_DAY, group_by_day, lectures_for_term
-from .terms import current_term, term_choices, term_sort_key
+from .terms import canonical_term, current_term, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key, unique_terms
 from .dashboard_utils import build_dashboard_context
 from .export_utils import build_user_export
 
@@ -128,8 +129,19 @@ def export_my_data(request):
 @login_required
 def notes_list(request):
     subjects = list(Subject.objects.filter(user=request.user).select_related("course").order_by("term", "course__name"))
+    term_options = unique_terms([*(subject.term for subject in subjects), current_term()])
+    term_options.sort(key=lambda value: (not is_current_term(value), term_sort_key(value)))
+    selected_term = request.GET.get("term", current_term())
+    selected_term = "all" if selected_term.casefold() == "all" else canonical_term(selected_term)
+    if selected_term != "all" and not any(same_term(selected_term, term) for term in term_options):
+        selected_term = current_term()
+    other_term_options = [
+        {"term": term, "selected": same_term(selected_term, term)}
+        for term in term_options if not is_current_term(term)
+    ]
+    term_subjects = subjects if selected_term == "all" else [subject for subject in subjects if same_term(subject.term, selected_term)]
     selected_subject = request.GET.get("subject", "")
-    subject_ids = {str(subject.pk) for subject in subjects}
+    subject_ids = {str(subject.pk) for subject in term_subjects}
     if selected_subject not in subject_ids:
         selected_subject = ""
 
@@ -145,9 +157,11 @@ def notes_list(request):
     if scope not in {"all", "whole", "lecture"}:
         scope = "all"
     search_query = request.GET.get("q", "").strip()
-    notes = Note.objects.filter(user=request.user).select_related(
+    notes = Note.objects.filter(user=request.user, subject__user=request.user).select_related(
         "subject", "subject__course", "lecture",
     )
+    if selected_term != "all":
+        notes = filter_term_queryset(notes, selected_term, field="subject__term")
     if selected_subject:
         notes = notes.filter(subject_id=selected_subject)
     if selected_lecture:
@@ -164,29 +178,32 @@ def notes_list(request):
         lecture_badge = ""
         if note.lecture_id:
             lecture_badge = f"{note.lecture.get_day_of_week_display()} · {note.lecture.start_time:%H:%M}"
-        first_line = next((line.strip() for line in note.body.splitlines() if line.strip()), "Untitled note")
         note_cards.append({
             "note": note,
-            "display_title": note.title or first_line[:150],
-            "preview": note.body[:160],
             "lecture_badge": lecture_badge,
         })
 
     grouped_subjects = {}
-    for subject in subjects:
-        grouped_subjects.setdefault(subject.term, []).append(subject)
-    terms = sorted(grouped_subjects, key=lambda term: (term != current_term(), term_sort_key(term)))
+    for subject in term_subjects:
+        grouped_subjects.setdefault(canonical_term(subject.term), []).append(subject)
+    terms = sorted(grouped_subjects, key=lambda term: (not is_current_term(term), term_sort_key(term)))
     filter_query = request.GET.urlencode()
     return render(request, "planner/notes.html", {
         "note_cards": note_cards,
         "subjects": subjects,
         "grouped_subjects": [(term, grouped_subjects[term]) for term in terms],
+        "term_options": term_options,
+        "other_term_options": other_term_options,
+        "current_term_name": current_term(),
+        "selected_term": selected_term,
+        "is_current_term_scope": selected_term != "all" and is_current_term(selected_term),
+        "has_nonterm_filters": bool(selected_subject or selected_lecture or search_query or scope != "all"),
         "lecture_options": lectures,
         "selected_subject": selected_subject,
         "selected_lecture": selected_lecture,
         "scope": scope,
         "search_query": search_query,
-        "has_filters": bool(selected_subject or selected_lecture or search_query or scope != "all"),
+        "has_filters": bool(selected_term == "all" or not is_current_term(selected_term) or selected_subject or selected_lecture or search_query or scope != "all"),
         "filter_query": filter_query,
         "safe_next": request.get_full_path(),
         "active_page": "notes",
@@ -253,12 +270,41 @@ def note_add(request):
 def note_edit(request, note_id):
     note = get_object_or_404(Note.objects.select_related("subject", "subject__course", "lecture"), pk=note_id, user=request.user)
     next_url = _safe_next(request, default=reverse("notes"))
+    if request.method == "GET" and request.headers.get("X-Requested-With") != "XMLHttpRequest":
+        return redirect(next_url)
     if request.method == "POST":
         form = NoteForm(request.POST, instance=note, user=request.user)
         if form.is_valid():
-            form.save()
+            if form.has_changed():
+                form.save()
             if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-                return JsonResponse({"ok": True})
+                note = get_object_or_404(
+                    Note.objects.select_related("subject", "subject__course", "lecture"),
+                    pk=note.pk,
+                    user=request.user,
+                )
+                lecture_label = ""
+                if note.lecture_id:
+                    lecture_start = note.lecture.start_time
+                    lecture_label = f"{note.lecture.get_day_of_week_display()} · {lecture_start.hour:02d}:{lecture_start.minute:02d}"
+                return JsonResponse({
+                    "ok": True,
+                    "id": note.pk,
+                    "title": note.title,
+                    "body": note.body,
+                    "updated_at": note.updated_at.isoformat(),
+                    "updated_label": date_format(timezone.localtime(note.updated_at), "M j, Y, P"),
+                    "subject": {
+                        "id": note.subject_id,
+                        "name": note.subject.course.name,
+                        "code": note.subject.course.code,
+                        "term": note.subject.term,
+                    },
+                    "lecture": {
+                        "id": note.lecture_id,
+                        "label": lecture_label,
+                    },
+                })
             return redirect(next_url)
         return _note_form_response(request, form, next_url=next_url, status=422 if request.headers.get("X-Requested-With") == "XMLHttpRequest" else 200)
     form = NoteForm(instance=note, user=request.user)
@@ -277,11 +323,12 @@ def note_delete(request, note_id):
 @login_required
 def schedule(request):
     user_subjects = Subject.objects.filter(user=request.user)
-    available_terms = list(user_subjects.order_by().values_list("term", flat=True).distinct())
+    available_terms = unique_terms(user_subjects.order_by().values_list("term", flat=True))
     selected_term = request.GET.get("term", current_term())
-    if selected_term not in set(available_terms) | {current_term()}:
+    selected_term = canonical_term(selected_term)
+    if not any(same_term(selected_term, term) for term in [*available_terms, current_term()]):
         selected_term = current_term()
-    subjects = user_subjects.filter(term=selected_term).select_related("course")
+    subjects = filter_term_queryset(user_subjects, selected_term).select_related("course")
     grouped = group_by_day(lectures_for_term(request.user, selected_term).annotate(
         notes_count=Count("notes", filter=Q(notes__user=request.user, notes__subject__user=request.user)),
     ))
@@ -290,9 +337,9 @@ def schedule(request):
         {"key": day, "label": DAY_LABELS[day], "lectures": grouped[day]}
         for day in DAY_ORDER
     ]
-    terms = set(available_terms) | {current_term()}
-    term_options = [term for term in term_choices() if term in terms]
-    term_options.extend(sorted(terms - set(term_options)))
+    term_options = unique_terms([*available_terms, current_term()])
+    term_options.sort(key=lambda term: (not is_current_term(term), term_sort_key(term)), reverse=False)
+    term_option_items = [{"term": term, "selected": same_term(term, selected_term)} for term in term_options]
     safe_next = reverse("schedule") + f"?term={selected_term}"
     return render(request, "planner/schedule.html", {
         "days": DAY_ORDER,
@@ -303,6 +350,9 @@ def schedule(request):
         "today": today,
         "selected_term": selected_term,
         "term_options": term_options,
+        "term_option_items": term_option_items,
+        "current_term_name": current_term(),
+        "is_current_term_scope": is_current_term(selected_term),
         "subjects": subjects,
         "has_subjects": subjects.exists(),
         "safe_next": safe_next,
@@ -316,14 +366,17 @@ def schedule(request):
 @login_required
 def assessments(request):
     user_subjects = Subject.objects.filter(user=request.user).select_related("course")
-    subject_terms = list(user_subjects.order_by().values_list("term", flat=True).distinct())
-    term_options = sorted(set(subject_terms) | {current_term()}, key=term_sort_key)
-    term_options.sort(key=lambda term: (term != current_term(), term_sort_key(term)))
-
+    subject_terms = unique_terms(user_subjects.order_by().values_list("term", flat=True))
+    term_options = unique_terms([*subject_terms, current_term()])
+    term_options.sort(key=lambda term: (not is_current_term(term), term_sort_key(term)))
     selected_term = request.GET.get("term", current_term())
-    valid_terms = set(term_options) | {"all"}
-    if selected_term not in valid_terms:
+    selected_term = "all" if selected_term.casefold() == "all" else canonical_term(selected_term)
+    if selected_term != "all" and not any(same_term(selected_term, term) for term in term_options):
         selected_term = current_term()
+    other_term_options = [
+        {"term": term, "selected": same_term(selected_term, term)}
+        for term in term_options if not is_current_term(term)
+    ]
 
     status = request.GET.get("status", "all")
     if status not in {"all", "pending", "done"}:
@@ -333,28 +386,25 @@ def assessments(request):
         assessment_type = "all"
 
     all_items = Assessment.objects.filter(subject__user=request.user)
+    term_items = filter_term_queryset(all_items, selected_term, field="subject__term")
     counts = {
-        "all": all_items.count(),
-        "pending": all_items.filter(status=Assessment.Status.PENDING).count(),
-        "done": all_items.filter(status=Assessment.Status.DONE).count(),
+        "all": term_items.count(),
+        "pending": term_items.filter(status=Assessment.Status.PENDING).count(),
+        "done": term_items.filter(status=Assessment.Status.DONE).count(),
     }
     pending_count = counts["pending"]
 
-    subject_options = user_subjects
-    if selected_term != "all":
-        subject_options = subject_options.filter(term=selected_term)
+    subject_options = filter_term_queryset(user_subjects, selected_term)
     subject_options = list(subject_options.order_by("term", "course__name"))
     requested_subject = request.GET.get("subject", "")
     subject_ids = {str(subject.pk) for subject in subject_options}
     selected_subject = requested_subject if requested_subject in subject_ids else ""
 
-    filtered_items = all_items.select_related("subject", "subject__course")
+    filtered_items = term_items.select_related("subject", "subject__course")
     if status != "all":
         filtered_items = filtered_items.filter(status=status)
     if assessment_type != "all":
         filtered_items = filtered_items.filter(type=assessment_type)
-    if selected_term != "all":
-        filtered_items = filtered_items.filter(subject__term=selected_term)
     if selected_subject:
         filtered_items = filtered_items.filter(subject_id=selected_subject)
 
@@ -368,7 +418,7 @@ def assessments(request):
         for value in ("all", "pending", "done")
     }
     no_subjects_in_term = (
-        selected_term != "all" and not user_subjects.filter(term=selected_term).exists()
+        selected_term != "all" and not filter_term_queryset(user_subjects, selected_term).exists()
     )
     safe_next = request.get_full_path()
     return render(request, "planner/assignments.html", {
@@ -382,8 +432,11 @@ def assessments(request):
         "subject_options": subject_options,
         "selected_term": selected_term,
         "term_options": term_options,
+        "other_term_options": other_term_options,
+        "current_term_name": current_term(),
+        "is_current_term_scope": selected_term != "all" and is_current_term(selected_term),
         "no_subjects_in_term": no_subjects_in_term,
-        "no_assessments_at_all": counts["all"] == 0,
+        "no_assessments_at_all": counts["all"] == 0 and selected_term == "all",
         "safe_next": safe_next,
         "active_page": "assignments",
         "page_title": "Quizzes & Assignments",
@@ -503,12 +556,14 @@ def gpa_page(request, start_form=None, force_mode=None):
         mode = "term"
 
     user_subjects = Subject.objects.filter(user=request.user).select_related("course")
-    user_terms = set(user_subjects.order_by().values_list("term", flat=True).distinct())
-    term_options = list(user_terms | {current_term()})
-    term_options.sort(key=term_sort_key)
+    user_terms = unique_terms(user_subjects.order_by().values_list("term", flat=True).distinct())
+    term_options = unique_terms([*user_terms, current_term()])
+    term_options.sort(key=lambda term: (not is_current_term(term), term_sort_key(term)))
     selected_term = request.GET.get("term", current_term())
-    if selected_term not in term_options:
+    selected_term = canonical_term(selected_term)
+    if not any(same_term(selected_term, term) for term in term_options):
         selected_term = current_term()
+    term_option_items = [{"term": term, "selected": same_term(term, selected_term)} for term in term_options]
 
     all_subjects = list(user_subjects)
     all_subjects.sort(key=lambda subject: (
@@ -523,7 +578,7 @@ def gpa_page(request, start_form=None, force_mode=None):
     custom_subjects = [subject for subject in all_subjects if subject.pk in selected_ids]
 
     if mode == "term":
-        subjects = list(user_subjects.filter(term=selected_term).order_by("course__name", "course__code"))
+        subjects = list(filter_term_queryset(user_subjects, selected_term).order_by("course__name", "course__code"))
         summary = gpa_summary((subject.letter_grade, subject.course.credits) for subject in subjects)
     elif mode == "all":
         subjects = all_subjects
@@ -541,7 +596,7 @@ def gpa_page(request, start_form=None, force_mode=None):
     if mode == "custom":
         custom_by_term = {}
         for subject in all_subjects:
-            custom_by_term.setdefault(subject.term, []).append(_gpa_row(subject, subject.pk in selected_ids))
+            custom_by_term.setdefault(canonical_term(subject.term), []).append(_gpa_row(subject, subject.pk in selected_ids))
         subject_groups = [
             {"term": term, "rows": custom_by_term[term]}
             for term in sorted(custom_by_term, key=term_sort_key)
@@ -567,6 +622,7 @@ def gpa_page(request, start_form=None, force_mode=None):
         "mode": mode,
         "selected_term": selected_term,
         "term_options": term_options,
+        "term_option_items": term_option_items,
         "rows": rows,
         "subject_groups": subject_groups,
         "selected_subject_ids": selected_ids,
@@ -771,27 +827,38 @@ def task_edit(request, task_id):
 @login_required
 def subjects(request):
     user_subjects = Subject.objects.filter(user=request.user).select_related("course")
-    available_terms = list(user_subjects.order_by().values_list("term", flat=True).distinct())
-    available_terms.sort()
-    term_filter = request.GET.get("term", "").strip()
+    available_terms = unique_terms(user_subjects.order_by().values_list("term", flat=True))
+    term_filter = request.GET.get("term", current_term()).strip()
+    term_filter = "all" if term_filter.casefold() == "all" else canonical_term(term_filter)
+    if term_filter != "all" and not any(same_term(term_filter, term) for term in [*available_terms, current_term()]):
+        term_filter = current_term()
     search_query = request.GET.get("q", "").strip()
-    filtered_subjects = user_subjects
-    if term_filter:
-        filtered_subjects = filtered_subjects.filter(term=term_filter)
+    filtered_subjects = filter_term_queryset(user_subjects, term_filter)
     if search_query:
         filtered_subjects = filtered_subjects.filter(
             Q(course__name__icontains=search_query) | Q(course__code__icontains=search_query)
         )
     filtered_subjects = filtered_subjects.order_by("term", "course__name")
 
-    term_tabs = [{"term": term, "count": user_subjects.filter(term=term).count()} for term in available_terms]
+    other_terms = [term for term in available_terms if not is_current_term(term)]
+    other_terms.sort(key=term_sort_key, reverse=True)
+    term_tabs = [{
+        "term": term,
+        "count": filter_term_queryset(user_subjects, term).count(),
+        "active": term_filter != "all" and same_term(term_filter, term),
+    } for term in other_terms]
+    current_subject_count = filter_term_queryset(user_subjects, current_term()).count()
     return render(request, "planner/subjects.html", {
         "subjects": filtered_subjects,
         "total_count": user_subjects.count(),
         "term_tabs": term_tabs,
-        "active_term": term_filter,
+        "active_term": "" if term_filter == "all" else term_filter,
+        "selected_term": term_filter,
+        "current_term_name": current_term(),
+        "current_subject_count": current_subject_count,
+        "current_term_active": term_filter != "all" and is_current_term(term_filter),
         "search_query": search_query,
-        "has_filters": bool(term_filter or search_query),
+        "has_filters": bool(term_filter == "all" or (term_filter != "all" and not is_current_term(term_filter)) or search_query),
         "catalog_payload": build_catalog_payload(request.user),
         "active_page": "subjects",
         "page_title": "Subjects",
@@ -985,9 +1052,9 @@ def subject_add(request):
 
     if not isinstance(payload, dict):
         return JsonResponse({"error": "The request must be a JSON object."}, status=400)
-    term = payload.get("term")
+    term = canonical_term(payload.get("term"))
     items = payload.get("items")
-    if term not in term_choices():
+    if not any(same_term(term, choice) for choice in term_choices()):
         return JsonResponse({"error": "Choose a valid term."}, status=400)
     if not isinstance(items, list) or not 1 <= len(items) <= 30:
         return JsonResponse({"error": "Choose between 1 and 30 courses."}, status=400)
@@ -1019,10 +1086,8 @@ def subject_add(request):
     skipped = []
     created = 0
     with transaction.atomic():
-        already_added = set(Subject.objects.filter(
-            user=request.user,
-            term=term,
-            course_id__in=seen_ids,
+        already_added = set(filter_term_queryset(
+            Subject.objects.filter(user=request.user, course_id__in=seen_ids), term,
         ).values_list("course_id", flat=True))
         for course_id, instructor in requested_items:
             if course_id in already_added:

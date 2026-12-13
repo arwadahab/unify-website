@@ -22,17 +22,19 @@
 
   <div class="subjects-toolbar">
     <nav class="subject-tabs" aria-label="Filter subjects by term">
-      <a class="subject-tab {% if not active_term %}active{% endif %}" href="?{% if search_query %}q={{ search_query|urlencode }}{% endif %}">
-        All <span>{{ total_count }}</span>
+      <a class="subject-tab current-semester-tab {% if current_term_active %}active{% endif %}" href="?term={{ current_term_name|urlencode }}{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}">
+        <i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Current semester · {{ current_term_name }} <span>{{ current_subject_count }}</span>
       </a>
+      <span class="subject-tab-divider" aria-hidden="true"></span>
+      <a class="subject-tab {% if selected_term == 'all' %}active{% endif %}" href="?term=all{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}">All <span>{{ total_count }}</span></a>
       {% for tab in term_tabs %}
-      <a class="subject-tab {% if active_term == tab.term %}active{% endif %}" href="?term={{ tab.term|urlencode }}{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}">
+      <a class="subject-tab {% if tab.active %}active{% endif %}" href="?term={{ tab.term|urlencode }}{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}">
         {{ tab.term }} <span>{{ tab.count }}</span>
       </a>
       {% endfor %}
     </nav>
     <form class="subject-search" method="get">
-      {% if active_term %}<input type="hidden" name="term" value="{{ active_term }}">{% endif %}
+      <input type="hidden" name="term" value="{{ selected_term }}">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
       <input type="search" name="q" value="{{ search_query }}" placeholder="Search subjects" aria-label="Search subjects">
     </form>
@@ -77,13 +79,22 @@
     </dialog>
     {% endfor %}
   </div>
-  {% elif has_filters %}
+  {% elif search_query %}
   <section class="subjects-empty filtered-empty">
     <div class="subjects-empty-icon"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></div>
     <h2>No subjects match your filters</h2>
     <p>Try another search or choose a different term.</p>
     <a class="subject-secondary-button" href="{% url 'subjects' %}">Clear filters</a>
   </section>
+  {% elif current_term_active %}
+  <section class="subjects-empty">
+    <div class="subjects-empty-icon"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></div>
+    <h2>No subjects in the current semester yet</h2>
+    <p>Add your courses to {{ current_term_name }} to keep them together.</p>
+    <button class="subject-primary-button open-add-subjects" type="button">+ Add subject</button>
+  </section>
+  {% elif has_filters %}
+  <section class="subjects-empty filtered-empty"><div class="subjects-empty-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></div><h2>No subjects in this term</h2><p>Choose another term or view all subjects.</p><a class="subject-secondary-button" href="?term=all">Show all subjects</a></section>
   {% else %}
   <section class="subjects-empty">
     <div class="subjects-empty-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></div>

@@ -5,6 +5,7 @@ from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django import forms
@@ -24,7 +25,7 @@ from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, Pr
 from .assessment_utils import due_date_label, overdue_assessments, upcoming_assessments
 from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
 from .schedule_utils import DAY_ORDER, find_conflicts, group_by_day, today_lectures
-from .terms import current_term, term_choices, term_sort_key
+from .terms import canonical_term, current_term, is_current_term, same_term, term_choices, term_sort_key
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
@@ -308,7 +309,7 @@ class TaskViewTests(TestCase):
         self.assertEqual(task.priority, "high")
 
 
-@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], CURRENT_TERM="Fall 2026")
 class SubjectViewTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
@@ -822,8 +823,9 @@ class CourseAndTermTests(TestCase):
         self.assertIn(first.accent, {f"accent-{number}" for number in range(1, 6)})
 
     def test_term_choices_include_current_term_and_current_term_uses_settings(self):
-        self.assertEqual(len(term_choices()), 10)
-        self.assertIn("fall 2027", term_choices())
+        self.assertEqual(len(term_choices()), 9)
+        self.assertIn("Fall 2027", term_choices())
+        self.assertEqual(len({term.casefold() for term in term_choices()}), len(term_choices()))
         for configured_term in ("Fall 2025", "Spring 2026", "Summer 2026", "Fall 2026"):
             with self.subTest(configured_term=configured_term), override_settings(CURRENT_TERM=configured_term):
                 self.assertEqual(current_term(), configured_term)
@@ -832,6 +834,24 @@ class CourseAndTermTests(TestCase):
         with override_settings(CURRENT_TERM="Winter 2029"):
             self.assertEqual(current_term(), "Winter 2029")
             self.assertIn("Winter 2029", term_choices())
+
+
+class TermNormalizationTests(TestCase):
+    def test_helpers_canonicalize_known_terms_and_compare_whitespace_insensitively(self):
+        self.assertEqual(canonical_term("  fall   2027 "), "Fall 2027")
+        self.assertEqual(canonical_term("  winter   term "), "winter term")
+        self.assertTrue(same_term("fall 2027", " Fall   2027 "))
+        self.assertFalse(same_term("Fall 2027", "Fall 2026"))
+        with override_settings(CURRENT_TERM=" fall 2027 "):
+            self.assertEqual(current_term(), "Fall 2027")
+            self.assertTrue(is_current_term("FALL 2027"))
+
+    def test_term_choices_have_no_case_duplicates_and_sort_case_insensitively(self):
+        with override_settings(CURRENT_TERM="fall 2027"):
+            choices = term_choices()
+        self.assertEqual(len({choice.casefold() for choice in choices}), len(choices))
+        self.assertEqual(choices.count("Fall 2027"), 1)
+        self.assertEqual(term_sort_key("fall 2027"), term_sort_key("Fall 2027"))
 
 
 @override_settings(
@@ -1490,7 +1510,7 @@ class NoteTests(TestCase):
         )
         Note.objects.create(user=self.other_user, subject=self.foreign_subject, title="Secret zebra", body="Secret searchable zebra")
 
-        all_notes = self.client.get(reverse("notes"))
+        all_notes = self.client.get(reverse("notes"), {"term": "all"})
         self.assertEqual(set(self.note_ids(all_notes)), {subject_note.pk, lecture_note.pk, other_lecture_note.pk})
         subject_filter = self.client.get(reverse("notes"), {"subject": self.subject.pk})
         self.assertEqual(set(self.note_ids(subject_filter)), {subject_note.pk, lecture_note.pk})
@@ -1564,10 +1584,231 @@ class NoteTests(TestCase):
         schedule = self.client.get(reverse("schedule"))
         dashboard = self.client.get(reverse("dashboard"))
         self.assertContains(detail, "First note")
-        self.assertContains(detail, "View all (2)")
+        self.assertContains(detail, 'data-subject-note-count>2</span>')
         self.assertContains(detail, 'aria-label="2 notes"')
         self.assertNotContains(detail, "Private dashboard note")
         self.assertContains(schedule, 'aria-label="2 notes"')
         self.assertContains(dashboard, "First note")
         self.assertNotContains(dashboard, "Private dashboard note")
         self.assertEqual(set(self.note_ids(self.client.get(reverse("notes")))), {own_a.pk, own_b.pk})
+
+
+@override_settings(CURRENT_TERM="Fall 2027")
+class CurrentTermScopeTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="term-owner", password="pass123")
+        self.other_user = get_user_model().objects.create_user(username="term-other", password="pass123")
+        self.client.force_login(self.user)
+
+    def make_subject(self, user, code, term):
+        course = Course.objects.create(code=code, name=f"Course {code}", credits=3)
+        return Subject.objects.create(user=user, course=course, term=term)
+
+    def test_subjects_default_group_case_variants_and_all_scope(self):
+        upper = self.make_subject(self.user, "UP101", "Fall 2027")
+        lower = self.make_subject(self.user, "LOW101", "fall 2027")
+        old = self.make_subject(self.user, "OLD101", "Spring 2027")
+        self.make_subject(self.other_user, "PRIV1", "Fall 2027")
+        response = self.client.get(reverse("subjects"))
+        self.assertEqual({subject.pk for subject in response.context["subjects"]}, {upper.pk, lower.pk})
+        self.assertEqual(response.context["current_subject_count"], 2)
+        self.assertTrue(response.context["current_term_active"])
+        self.assertContains(response, "Current semester")
+        html = response.content.decode()
+        self.assertLess(html.index("current-semester-tab active"), html.index("All <span>"))
+        self.assertEqual((upper.term, lower.term), ("Fall 2027", "fall 2027"))
+        all_response = self.client.get(reverse("subjects"), {"term": "all"})
+        self.assertEqual({subject.pk for subject in all_response.context["subjects"]}, {upper.pk, lower.pk, old.pk})
+
+    def test_new_subject_is_stored_canonically_and_case_variant_is_not_duplicated(self):
+        existing = self.make_subject(self.user, "DUP101", "fall 2027")
+        new_course = Course.objects.create(code="NEW101", name="New course", credits=4)
+        response = self.client.post(reverse("subject_add"), json.dumps({
+            "term": "fall 2027", "items": [{"course_id": new_course.pk, "instructor": ""}],
+        }), content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Subject.objects.get(course=new_course, user=self.user).term, "Fall 2027")
+        duplicate = self.client.post(reverse("subject_add"), json.dumps({
+            "term": "Fall 2027", "items": [{"course_id": existing.course_id, "instructor": ""}],
+        }), content_type="application/json")
+        self.assertEqual(duplicate.json()["created"], 0)
+        existing.refresh_from_db()
+        self.assertEqual(existing.term, "fall 2027")
+
+    def test_subject_form_canonicalizes_term(self):
+        existing = self.make_subject(self.user, "FORM101", "fall 2027")
+        form = SubjectForm({"term": " fall   2027 ", "instructor": "", "letter_grade": "", "grade_points": ""}, instance=existing, user=self.user)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["term"], "Fall 2027")
+
+    def test_schedule_defaults_to_current_and_deduplicates_term_options(self):
+        current = self.make_subject(self.user, "SCH101", "Fall 2027")
+        legacy = self.make_subject(self.user, "SCH102", "fall 2027")
+        old = self.make_subject(self.user, "SCH103", "Spring 2027")
+        Lecture.objects.create(subject=current, day_of_week="mon", start_time=time(9), end_time=time(10), room="A1")
+        Lecture.objects.create(subject=legacy, day_of_week="tue", start_time=time(10), end_time=time(11), room="A2")
+        Lecture.objects.create(subject=old, day_of_week="wed", start_time=time(11), end_time=time(12), room="B1")
+        response = self.client.get(reverse("schedule"))
+        lectures = [lecture for day in response.context["day_cards"] for lecture in day["lectures"]]
+        self.assertEqual({lecture.room for lecture in lectures}, {"A1", "A2"})
+        self.assertEqual(response.context["term_options"].count("Fall 2027"), 1)
+        self.assertContains(response, "Current semester")
+
+    def test_assessment_counts_and_filters_follow_selected_term(self):
+        current = self.make_subject(self.user, "ASM101", "Fall 2027")
+        legacy = self.make_subject(self.user, "ASM102", "fall 2027")
+        old = self.make_subject(self.user, "ASM103", "Spring 2027")
+        due = timezone.make_aware(datetime(2027, 11, 1, 12, 0))
+        Assessment.objects.create(subject=current, title="Current pending", type="quiz", due_at=due)
+        Assessment.objects.create(subject=legacy, title="Current done", type="assignment", due_at=due, status=Assessment.Status.DONE)
+        Assessment.objects.create(subject=old, title="Old quiz", type="quiz", due_at=due)
+        response = self.client.get(reverse("assessments"))
+        self.assertEqual([item.title for item in response.context["items"]], ["Current pending", "Current done"])
+        self.assertEqual(response.context["counts"], {"all": 2, "pending": 1, "done": 1})
+        self.assertEqual(response.context["pending_count"], 1)
+        all_response = self.client.get(reverse("assessments"), {"term": "all"})
+        self.assertEqual(all_response.context["counts"]["all"], 3)
+        filtered = self.client.get(reverse("assessments"), {
+            "term": "all", "status": "pending", "type": "quiz", "subject": old.pk,
+        })
+        self.assertEqual([item.title for item in filtered.context["items"]], ["Old quiz"])
+
+    def test_notes_default_to_current_term_and_all_terms_remains_available(self):
+        current = self.make_subject(self.user, "NOT101", "fall 2027")
+        old = self.make_subject(self.user, "NOT102", "Spring 2027")
+        Note.objects.create(user=self.user, subject=current, body="Current note")
+        Note.objects.create(user=self.user, subject=old, body="Old note")
+        foreign = self.make_subject(self.other_user, "PRN101", "Fall 2027")
+        Note.objects.create(user=self.other_user, subject=foreign, body="Private note")
+        response = self.client.get(reverse("notes"))
+        self.assertEqual([item["note"].body for item in response.context["note_cards"]], ["Current note"])
+        self.assertContains(response, "Current semester (Fall 2027)")
+        self.assertNotContains(response, "Private note")
+        all_response = self.client.get(reverse("notes"), {"term": "all"})
+        self.assertEqual({item["note"].body for item in all_response.context["note_cards"]}, {"Current note", "Old note"})
+        combined = self.client.get(reverse("notes"), {"term": "all", "subject": old.pk, "q": "Old"})
+        self.assertEqual([item["note"].body for item in combined.context["note_cards"]], ["Old note"])
+
+    def test_dashboard_deadlines_and_recent_notes_use_current_term(self):
+        current = self.make_subject(self.user, "DB101", "fall 2027")
+        old = self.make_subject(self.user, "DB102", "Spring 2027")
+        due = timezone.make_aware(datetime(2027, 12, 1, 12, 0))
+        Assessment.objects.create(subject=current, title="Current deadline", type="quiz", due_at=due)
+        Assessment.objects.create(subject=old, title="Old deadline", type="quiz", due_at=due)
+        Note.objects.create(user=self.user, subject=current, title="Current note", body="Current")
+        Note.objects.create(user=self.user, subject=old, title="Old note", body="Old")
+        fixed_now = timezone.make_aware(datetime(2027, 11, 1, 12, 0))
+        with patch("planner.dashboard_utils.timezone", SimpleNamespace(now=lambda: fixed_now, localtime=timezone.localtime)):
+            response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200, response.content[:500])
+        self.assertEqual([item["title"] for item in response.context["upcoming_deadlines"]["items"]], ["Current deadline"])
+        self.assertEqual([item["title"] for item in response.context["recent_notes"]], ["Current note"])
+
+
+@override_settings(CURRENT_TERM="Fall 2027")
+class NoteKeepTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user(username="keep-owner", password="pass123")
+        self.other_user = get_user_model().objects.create_user(username="keep-other", password="pass123")
+        self.subject = self.make_subject(self.owner, "KEEP101", "Fall 2027")
+        self.other_subject = self.make_subject(self.owner, "KEEP102", "Fall 2027")
+        self.foreign_subject = self.make_subject(self.other_user, "PRIV101", "Fall 2027")
+        self.lecture = Lecture.objects.create(subject=self.subject, day_of_week="mon", start_time=time(9), end_time=time(10))
+        self.other_lecture = Lecture.objects.create(subject=self.other_subject, day_of_week="tue", start_time=time(10), end_time=time(11))
+        self.note = Note.objects.create(user=self.owner, subject=self.subject, lecture=self.lecture, title="Quick title", body="Arabic and English note")
+        self.client.force_login(self.owner)
+
+    def make_subject(self, user, code, term):
+        course = Course.objects.create(code=code, name=f"Subject {code}", credits=3)
+        return Subject.objects.create(user=user, course=course, term=term)
+
+    def edit_payload(self, **updates):
+        payload = {
+            "subject": self.subject.pk,
+            "lecture": self.lecture.pk,
+            "title": self.note.title,
+            "body": self.note.body,
+            "next": reverse("notes"),
+        }
+        payload.update(updates)
+        return payload
+
+    def test_note_cards_use_subject_heading_and_have_no_edit_action(self):
+        response = self.client.get(reverse("notes"))
+        self.assertContains(response, 'data-card-subject>Subject KEEP101</h2>')
+        self.assertContains(response, 'role="button" tabindex="0"')
+        self.assertContains(response, 'dir="auto" data-card-body')
+        self.assertContains(response, 'data-card-title>Quick title</p>')
+        self.assertContains(response, 'data-note-delete-trigger aria-label="Delete note')
+        self.assertNotContains(response, ">Edit<")
+        self.assertNotContains(response, "Edit note")
+        self.assertRedirects(self.client.get(reverse("note_edit", args=[self.note.pk])), reverse("notes"))
+
+    def test_ajax_edit_updates_only_for_owner_and_returns_note_metadata(self):
+        response = self.client.post(
+            reverse("note_edit", args=[self.note.pk]),
+            self.edit_payload(body="Updated in the Keep popup", title="Updated title"),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertEqual(response.json()["subject"]["name"], self.subject.course.name)
+        self.assertEqual(response.json()["lecture"]["id"], self.lecture.pk)
+        self.note.refresh_from_db()
+        self.assertEqual((self.note.title, self.note.body), ("Updated title", "Updated in the Keep popup"))
+
+        foreign_note = Note.objects.create(user=self.other_user, subject=self.foreign_subject, body="Private")
+        self.assertEqual(self.client.post(reverse("note_edit", args=[foreign_note.pk]), self.edit_payload(), HTTP_X_REQUESTED_WITH="XMLHttpRequest").status_code, 404)
+
+    def test_unchanged_update_is_harmless_and_empty_body_keeps_old_text(self):
+        original_updated_at = self.note.updated_at
+        unchanged = self.client.post(
+            reverse("note_edit", args=[self.note.pk]), self.edit_payload(),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(unchanged.status_code, 200)
+        self.assertTrue(unchanged.json()["ok"])
+        self.note.refresh_from_db()
+        self.assertEqual(self.note.updated_at, original_updated_at)
+
+        empty = self.client.post(
+            reverse("note_edit", args=[self.note.pk]), self.edit_payload(body=""),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(empty.status_code, 422)
+        self.assertContains(empty, "This field is required.", status_code=422)
+        self.note.refresh_from_db()
+        self.assertEqual(self.note.body, "Arabic and English note")
+
+    def test_move_updates_subject_and_lecture_and_rejects_mismatched_or_foreign_choices(self):
+        moved = self.client.post(
+            reverse("note_edit", args=[self.note.pk]),
+            self.edit_payload(subject=self.other_subject.pk, lecture=self.other_lecture.pk),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(moved.status_code, 200)
+        self.assertEqual(moved.json()["subject"]["id"], self.other_subject.pk)
+        self.assertEqual(moved.json()["lecture"]["id"], self.other_lecture.pk)
+        self.note.refresh_from_db()
+        self.assertEqual((self.note.subject_id, self.note.lecture_id), (self.other_subject.pk, self.other_lecture.pk))
+
+        mismatch = self.client.post(
+            reverse("note_edit", args=[self.note.pk]),
+            self.edit_payload(subject=self.subject.pk, lecture=self.other_lecture.pk),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(mismatch.status_code, 422)
+        foreign_choice = self.client.post(
+            reverse("note_edit", args=[self.note.pk]),
+            self.edit_payload(subject=self.foreign_subject.pk, lecture=""),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(foreign_choice.status_code, 422)
+        foreign_note = Note.objects.create(user=self.other_user, subject=self.foreign_subject, body="Private")
+        self.assertEqual(self.client.post(reverse("note_edit", args=[foreign_note.pk]), self.edit_payload(), HTTP_X_REQUESTED_WITH="XMLHttpRequest").status_code, 404)
+
+    def test_owner_delete_endpoint_remains_post_only_and_private(self):
+        self.assertEqual(self.client.get(reverse("note_delete", args=[self.note.pk])).status_code, 405)
+        foreign_note = Note.objects.create(user=self.other_user, subject=self.foreign_subject, body="Private")
+        self.assertEqual(self.client.post(reverse("note_delete", args=[foreign_note.pk])).status_code, 404)
+        self.assertTrue(Note.objects.filter(pk=foreign_note.pk).exists())

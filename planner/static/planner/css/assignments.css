@@ -15,6 +15,7 @@
 .assessment-filters { display:flex; align-items:end; gap:12px; margin-bottom:14px; padding:15px; background:#fff; border:1px solid var(--border); border-radius:13px; box-shadow:var(--shadow-card); }
 .assessment-filters label { display:grid; flex:1; gap:5px; color:var(--text-muted); font-size:10px; font-weight:700; }
 .assessment-filters select { width:100%; min-width:0; height:38px; padding:0 10px; color:var(--text); background:#fff; border:1px solid var(--border); border-radius:8px; font:inherit; font-size:12px; }
+.assessment-filters select:focus-visible { outline:3px solid var(--primary-light); outline-offset:1px; border-color:var(--primary); }
 .assessment-filters button { height:38px; padding:0 15px; color:#fff; background:var(--primary); border:0; border-radius:8px; font-weight:700; cursor:pointer; }
 .assessment-list { margin:0; padding:0 20px; list-style:none; background:#fff; border:1px solid var(--border); border-radius:15px; box-shadow:var(--shadow-card); }
 .assessment-row { display:flex; align-items:center; gap:12px; min-height:76px; border-bottom:1px solid var(--border); }

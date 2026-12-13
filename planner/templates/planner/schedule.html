@@ -9,10 +9,11 @@
       <form method="get" class="schedule-term-form">
         <label for="schedule-term">Term</label>
         <select id="schedule-term" name="term" class="schedule-term-select" onchange="this.form.submit()">
-          {% for term in term_options %}<option value="{{ term }}" {% if term == selected_term %}selected{% endif %}>{{ term }}</option>{% endfor %}
+          {% for option in term_option_items %}<option value="{{ option.term }}" {% if option.selected %}selected{% endif %}>{% if option.selected and is_current_term_scope %}{{ option.term }} (current){% else %}{{ option.term }}{% endif %}</option>{% endfor %}
         </select>
         <button class="schedule-filter-button" type="submit">Show</button>
       </form>
+      <a class="schedule-current-button" href="?term={{ current_term_name|urlencode }}" {% if is_current_term_scope %}aria-current="page"{% endif %}><i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Current semester</a>
       {% if has_subjects %}<a class="subject-primary-button schedule-add-button" href="{% url 'lecture_add' %}?term={{ selected_term|urlencode }}&amp;next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add lecture</a>{% endif %}
     </div>
   </div>

@@ -1,7 +1,7 @@
 from django.db.models import Prefetch
 
 from .models import Course, Department, ProgramCourse, Subject
-from .terms import current_term, term_choices
+from .terms import canonical_term, current_term, term_choices
 
 
 def build_catalog_payload(user):
@@ -34,7 +34,7 @@ def build_catalog_payload(user):
     enrolled_by_term = {}
     enrollments = Subject.objects.filter(user=user).values_list("term", "course_id")
     for term, course_id in enrollments:
-        enrolled_by_term.setdefault(term, []).append(course_id)
+        enrolled_by_term.setdefault(canonical_term(term), []).append(course_id)
 
     semester_options = [{"value": "all", "label": "All semesters"}]
     semester_options.extend(

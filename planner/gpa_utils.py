@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from .grades import counts_in_gpa, points_for
 from .models import GPAStart, Subject
-from .terms import term_sort_key
+from .terms import canonical_term, term_sort_key
 
 
 def gpa_summary(entries):
@@ -53,7 +53,7 @@ def by_term_breakdown(user):
     grouped = defaultdict(list)
     for subject in subjects:
         if counts_in_gpa(subject.letter_grade) and subject.course.credits > 0:
-            grouped[subject.term].append(subject)
+            grouped[canonical_term(subject.term)].append(subject)
 
     starting_point = GPAStart.objects.filter(user=user).first()
     running_quality_points = Decimal("0")

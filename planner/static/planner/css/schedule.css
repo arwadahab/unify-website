@@ -9,6 +9,8 @@
 .schedule-term-select { min-width: 145px; height: 42px; padding: 0 12px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 13px; }
 .schedule-filter-button { min-height: 42px; padding: 0 12px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .schedule-add-button { gap: 8px; min-height: 42px; white-space: nowrap; }
+.schedule-current-button { display: inline-flex; min-height: 40px; align-items: center; gap: 7px; padding: 0 11px; color: var(--primary); background: var(--primary-light); border-radius: 9px; font-size: 11px; font-weight: 750; white-space: nowrap; }
+.schedule-current-button[aria-current="page"] { color: #fff; background: var(--primary); }
 .schedule-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: start; gap: 11px; }
 .schedule-day { min-width: 0; min-height: 190px; padding: 12px 9px; background: #fff; border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-card); }
 .schedule-day.today-day { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light), var(--shadow-card); }

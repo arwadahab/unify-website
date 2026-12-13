@@ -18,7 +18,7 @@
       <input type="hidden" name="mode" value="term">
       <label for="gpa-term-select">Term</label>
       <select id="gpa-term-select" name="term">
-        {% for term in term_options %}<option value="{{ term }}" {% if term == selected_term %}selected{% endif %}>{{ term }}</option>{% endfor %}
+        {% for option in term_option_items %}<option value="{{ option.term }}" {% if option.selected %}selected{% endif %}>{{ option.term }}</option>{% endfor %}
       </select>
       <button class="subject-secondary-button" type="submit">Show</button>
     </form>

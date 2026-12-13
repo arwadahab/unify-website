@@ -34,12 +34,17 @@
 .subject-danger-button:hover { background: #a91e1e; }
 
 .subjects-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 24px; }
-.subject-tabs { display: flex; flex-wrap: wrap; gap: 5px; }
+.subject-tabs { display: flex; align-items: center; flex-wrap: nowrap; gap: 5px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .subject-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; color: var(--text-muted); border-radius: 10px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .subject-tab:hover { color: var(--primary); background: #f8f3f3; }
 .subject-tab span { display: grid; min-width: 21px; height: 21px; place-items: center; padding: 0 6px; color: var(--text-muted); background: #edf0f4; border-radius: 20px; font-size: 10px; }
 .subject-tab.active { color: var(--primary); background: var(--primary-light); }
 .subject-tab.active span { color: #fff; background: var(--primary); }
+.current-semester-tab { color: #fff; background: var(--primary); box-shadow: 0 4px 12px rgba(92,16,16,.16); }
+.current-semester-tab:hover, .current-semester-tab.active { color: #fff; background: var(--primary-dark); }
+.current-semester-tab span { color: var(--primary); background: #fff; }
+.current-semester-tab.active span { color: var(--primary); background: #fff; }
+.subject-tab-divider { flex: 0 0 1px; height: 30px; margin: 0 6px; background: var(--border); }
 .subject-search { display: flex; align-items: center; gap: 10px; width: min(100%, 300px); height: 44px; padding: 0 13px; background: #fff; border: 1px solid var(--border); border-radius: 11px; }
 .subject-search i { color: var(--text-muted); }
 .subject-search input { width: 100%; min-width: 0; padding: 0; color: var(--text); background: transparent; border: 0; outline: 0; font: inherit; font-size: 13px; }

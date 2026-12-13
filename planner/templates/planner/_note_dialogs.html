@@ -1,2 +1,25 @@
-<dialog class="note-dialog" id="note-dialog" aria-label="Note details"><div id="note-dialog-content"></div></dialog>
-<dialog class="note-confirm-dialog" id="note-confirm-dialog" aria-labelledby="note-confirm-title"><h2 id="note-confirm-title">Delete this note?</h2><p>This note will be permanently removed.</p><div class="note-confirm-actions"><button class="subject-secondary-button" type="button" data-cancel-note-delete>Cancel</button><form method="post" id="note-confirm-form">{% csrf_token %}<input type="hidden" name="next" id="note-delete-next"><button class="subject-danger-button" type="submit">Delete</button></form></div></dialog>
+<dialog class="note-dialog" id="note-dialog" aria-labelledby="note-editor-subject">
+  <div class="note-dialog-shell">
+    <header class="note-editor-heading"><h2 id="note-editor-subject" dir="auto" data-editor-subject></h2></header>
+    <div class="note-editor-fields">
+      <input class="note-editor-title" type="text" maxlength="150" placeholder="Title" aria-label="Title" dir="auto" data-editor-title>
+      <textarea class="note-editor-body" aria-label="Note" dir="auto" data-editor-body></textarea>
+    </div>
+    <section class="note-move-panel" data-move-panel hidden aria-label="Move note">
+      <h3>Move note</h3>
+      <label for="note-move-subject">Subject</label><select id="note-move-subject" data-move-subject></select>
+      <label for="note-move-lecture">Lecture <span>(optional)</span></label><select id="note-move-lecture" data-move-lecture></select>
+      <p class="note-editor-status" data-move-status role="status" aria-live="polite"></p>
+      <div class="note-move-actions"><button class="subject-secondary-button" type="button" data-cancel-move>Cancel</button><button class="subject-primary-button" type="button" data-save-move>Move</button></div>
+    </section>
+    <p class="note-editor-status" data-editor-status role="status" aria-live="polite"></p>
+    <footer class="note-editor-toolbar"><small data-last-edited></small><div class="note-editor-actions">
+      <button class="note-toolbar-button" type="button" data-open-move aria-label="Move note" title="Move note"><i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i></button>
+      <button class="note-toolbar-button" type="button" data-note-delete-trigger aria-label="Delete note" title="Delete note"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+      <button class="note-editor-close" type="button" data-editor-close>Close</button>
+    </div></footer>
+  </div>
+</dialog>
+<dialog class="note-dialog note-add-dialog" id="note-add-dialog" aria-label="Add a note"><div id="note-add-content"></div></dialog>
+<dialog class="note-confirm-dialog" id="note-confirm-dialog" aria-labelledby="note-confirm-title"><h2 id="note-confirm-title">Delete this note?</h2><p>This note will be removed.</p><div class="note-confirm-actions"><button class="subject-secondary-button" type="button" data-cancel-note-delete>Cancel</button><form method="post" id="note-confirm-form">{% csrf_token %}<input type="hidden" name="next" id="note-delete-next"><button class="subject-danger-button" type="submit">Delete</button></form></div></dialog>
+<div class="note-snackbar" id="note-snackbar" role="status" aria-live="polite" hidden><span data-snackbar-message>Note deleted</span><button type="button" data-undo-delete>Undo</button></div>

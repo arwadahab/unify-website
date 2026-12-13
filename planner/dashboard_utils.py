@@ -4,6 +4,7 @@ from .assessment_utils import overdue_assessments, upcoming_assessments
 from .gpa_utils import gpa_summary, round_gpa, with_starting_point
 from .models import GPAStart, Note, Subject, Task
 from .schedule_utils import today_lectures
+from .terms import current_term, filter_term_queryset
 
 
 def _time_label(value):
@@ -45,6 +46,9 @@ def get_gpa_card(user):
 def get_upcoming_deadlines(user):
     now = timezone.now()
     today = timezone.localtime(now).date()
+    upcoming_query = filter_term_queryset(
+        upcoming_assessments(user, now=now), current_term(), field="subject__term",
+    )
     upcoming = [{
         "title": item.title,
         "subject": f"{item.subject.course.code} · {item.subject.course.name}",
@@ -57,8 +61,11 @@ def get_upcoming_deadlines(user):
             "yellow" if (timezone.localtime(item.due_at).date() - today).days <= 3 else
             "gray"
         ),
-    } for item in upcoming_assessments(user, now=now, limit=5)]
-    return {"items": upcoming, "overdue_count": overdue_assessments(user, now=now).count()}
+    } for item in upcoming_query[:5]]
+    overdue_count = filter_term_queryset(
+        overdue_assessments(user, now=now), current_term(), field="subject__term",
+    ).count()
+    return {"items": upcoming, "overdue_count": overdue_count}
 
 
 def get_pending_tasks(user):
@@ -66,7 +73,9 @@ def get_pending_tasks(user):
 
 
 def get_recent_notes(user):
-    notes = Note.objects.filter(user=user, subject__user=user).select_related(
+    notes = filter_term_queryset(
+        Note.objects.filter(user=user, subject__user=user), current_term(), field="subject__term",
+    ).select_related(
         "subject", "subject__course",
     ).order_by("-updated_at", "-pk")[:3]
     return [{

@@ -7,7 +7,7 @@ from django.contrib.auth.models import User
 from .models import Assessment, GPAStart, Lecture, Note, Subject
 from .grades import GRADE_CHOICES, POINTS, points_for
 from .schedule_utils import find_conflicts
-from .terms import current_term, term_choices, term_sort_key
+from .terms import canonical_term, current_term, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key
 
 
 class SignUpForm(UserCreationForm):
@@ -52,7 +52,7 @@ class DeleteAccountForm(forms.Form):
 
 
 class SubjectForm(forms.ModelForm):
-    term = forms.ChoiceField(choices=[(term, term) for term in term_choices()])
+    term = forms.CharField(widget=forms.Select(choices=[(term, term) for term in term_choices()]))
     letter_grade = forms.ChoiceField(choices=GRADE_CHOICES, required=False)
     grade_points = forms.CharField(required=False, widget=forms.TextInput(attrs={"readonly": "readonly"}))
 
@@ -63,6 +63,8 @@ class SubjectForm(forms.ModelForm):
     def __init__(self, *args, user=None, **kwargs):
         self.user = user
         super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.initial["term"] = canonical_term(self.instance.term)
         self.fields["instructor"].widget.attrs.update({
             "maxlength": 100,
             "placeholder": "Doctor name (optional)",
@@ -71,11 +73,17 @@ class SubjectForm(forms.ModelForm):
             {letter: str(points) for letter, points in POINTS.items()}
         )
 
+    def clean_term(self):
+        term = canonical_term(self.cleaned_data["term"])
+        if not any(same_term(term, choice) for choice in term_choices()):
+            raise forms.ValidationError("Choose a valid term.")
+        return term
+
     def clean(self):
         cleaned_data = super().clean()
         term = cleaned_data.get("term")
         if term and self.user:
-            existing = Subject.objects.filter(user=self.user, course=self.instance.course, term=term)
+            existing = Subject.objects.filter(user=self.user, course=self.instance.course, term__iexact=term)
             if self.instance.pk:
                 existing = existing.exclude(pk=self.instance.pk)
             if existing.exists():
@@ -114,7 +122,9 @@ class LectureForm(forms.ModelForm):
             term = kwargs["instance"].subject.term
         self.term = term or ""
         super().__init__(*args, **kwargs)
-        subjects = Subject.objects.filter(user=user, term=self.term).select_related("course")
+        subjects = filter_term_queryset(
+            Subject.objects.filter(user=user), self.term,
+        ).select_related("course")
         if locked_subject is not None:
             subjects = subjects.filter(pk=locked_subject.pk)
             self.initial["subject"] = locked_subject
@@ -228,10 +238,10 @@ class AssessmentForm(forms.ModelForm):
 
         grouped_subjects = {}
         for subject in subjects:
-            grouped_subjects.setdefault(subject.term, []).append(subject)
+            grouped_subjects.setdefault(canonical_term(subject.term), []).append(subject)
         ordered_terms = sorted(
             grouped_subjects,
-            key=lambda term: (0 if term == current_term() else 1, term_sort_key(term)),
+            key=lambda term: (0 if is_current_term(term) else 1, term_sort_key(term)),
         )
         self.fields["subject"].choices = [
             ("", "Choose a subject"),
@@ -275,10 +285,10 @@ class NoteForm(forms.ModelForm):
 
         grouped_subjects = {}
         for subject in subjects:
-            grouped_subjects.setdefault(subject.term, []).append(subject)
+            grouped_subjects.setdefault(canonical_term(subject.term), []).append(subject)
         ordered_terms = sorted(
             grouped_subjects,
-            key=lambda term: (0 if term == current_term() else 1, term_sort_key(term)),
+            key=lambda term: (0 if is_current_term(term) else 1, term_sort_key(term)),
         )
         self.fields["subject"].choices = [
             ("", "Choose a subject"),

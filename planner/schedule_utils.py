@@ -1,6 +1,6 @@
 from django.utils import timezone
 
-from .terms import current_term
+from .terms import current_term, filter_term_queryset
 
 
 DAY_ORDER = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
@@ -27,9 +27,8 @@ WEEKDAY_TO_DAY = {
 def lectures_for_term(user, term):
     from .models import Lecture
 
-    return Lecture.objects.filter(
-        subject__user=user,
-        subject__term=term,
+    return filter_term_queryset(
+        Lecture.objects.filter(subject__user=user), term, field="subject__term",
     ).select_related("subject", "subject__course")
 
 
