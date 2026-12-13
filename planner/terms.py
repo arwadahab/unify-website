@@ -29,6 +29,14 @@ def is_current_term(value):
     return same_term(value, current_term())
 
 
+def current_term_subjects(user):
+    from .models import Subject
+
+    return filter_term_queryset(
+        Subject.objects.filter(user=user).select_related("course"), current_term(),
+    )
+
+
 def unique_terms(values):
     terms = []
     for value in values:

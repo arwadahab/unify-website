@@ -69,12 +69,12 @@
 .task-row.is-done .item-title { color: var(--color-subtle); text-decoration: line-through; }
 .task-row .item-title { font-size: 10px; }
 .date-card {
-  display: flex; align-items: center; gap: 12px; padding: 10px 15px;
+  display: flex; align-items: center; gap: 12px; width: 160px; box-sizing: border-box; padding: 10px 15px;
   background: #fff; border: 1px solid var(--color-border); border-radius: 11px;
 }
 .date-card i { color: var(--color-primary); font-size: 17px; }
-.date-card strong { display: block; font-size: 11px; }
-.date-card span { display: block; color: var(--color-muted); font-size: 9px; }
+.date-card strong { display: block; font-size: 13px; }
+.date-card span { display: block; color: var(--color-muted); font-size: 11px; }
 .placeholder-card { min-height: 220px; padding: 22px; }
 .placeholder-card h2 { margin: 0; font-size: 16px; }
 .menu-overlay { display: none; }

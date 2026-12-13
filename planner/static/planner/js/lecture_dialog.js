@@ -14,6 +14,7 @@
         });
         if (!response.ok) throw new Error("Unable to load the lecture form");
         lectureContent.innerHTML = await response.text();
+        window.initDateTimePickers?.(lectureContent);
         lectureDialog.showModal();
         lectureContent.querySelector("select, input")?.focus();
       } catch (error) {
@@ -66,6 +67,7 @@
       return;
     }
     lectureContent.innerHTML = await response.text();
+    window.initDateTimePickers?.(lectureContent);
     if (response.status === 422) {
       lectureContent.querySelector(".has-error select, .has-error input")?.focus();
     }

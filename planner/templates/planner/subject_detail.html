@@ -1,6 +1,6 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}"><link rel="stylesheet" href="{% static 'planner/css/assignments.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}"><link rel="stylesheet" href="{% static 'planner/css/assignments.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}">{% endblock %}
 {% block content %}
 <section class="subject-detail-page">
   <a class="subject-back-link" href="{% url 'subjects' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to subjects</a>
@@ -34,7 +34,7 @@
   <div class="subject-detail-sections">
     <section class="subject-content-section subject-lectures-section">
       <header class="subject-lectures-heading"><h2>Lectures</h2>
-        <a class="subject-primary-button" href="{% url 'lecture_add' %}?subject={{ subject.id }}&amp;term={{ subject.term|urlencode }}&amp;next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add lecture</a>
+        {% if can_add_items %}<a class="subject-primary-button" href="{% url 'lecture_add' %}?subject={{ subject.id }}&amp;next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add lecture</a>{% endif %}
       </header>
       <div class="subject-lecture-list">
         {% for day in lecture_days %}{% if day.lectures %}<section class="subject-lecture-day"><h3>{{ day.label }}</h3>
@@ -45,7 +45,7 @@
     </section>
     <section class="subject-content-section subject-assessments-section">
       <header class="subject-assessment-heading"><h2>Upcoming quizzes &amp; assignments</h2>
-        <a class="subject-primary-button" href="{% url 'assessment_add' %}?subject={{ subject.id }}&amp;next={{ safe_next|urlencode }}" data-assessment-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add deadline</a>
+        {% if can_add_items %}<a class="subject-primary-button" href="{% url 'assessment_add' %}?subject={{ subject.id }}&amp;next={{ safe_next|urlencode }}" data-assessment-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add deadline</a>{% endif %}
       </header>
       {% if subject_assessments %}<ul class="subject-assessment-list">
         {% for assessment in subject_assessments %}<li class="subject-assessment-item">
@@ -60,7 +60,8 @@
       </ul>{% else %}<p class="subject-assessment-empty">No quizzes or assignments yet.</p>{% endif %}
     </section>
     <section class="subject-content-section subject-notes-section" data-subject-note-scope="{{ subject.id }}">
-      <header class="subject-lectures-heading"><h2>Notes</h2><div class="subject-note-actions"><a class="subject-secondary-button" href="{% url 'notes' %}?subject={{ subject.id }}">View all (<span data-subject-note-count>{{ subject_note_count }}</span>)</a><a class="subject-primary-button" href="{% url 'note_add' %}?subject={{ subject.id }}&amp;next={{ safe_next|urlencode }}" data-note-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add note</a></div></header>
+      <header class="subject-lectures-heading"><h2>Notes</h2><div class="subject-note-actions"><a class="subject-secondary-button" href="{% url 'notes' %}?subject={{ subject.id }}">View all (<span data-subject-note-count>{{ subject_note_count }}</span>)</a>{% if can_add_items %}<a class="subject-primary-button" href="{% url 'note_add' %}?subject={{ subject.id }}&amp;next={{ safe_next|urlencode }}" data-note-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add note</a>{% endif %}</div></header>
+      {% if not can_add_items %}<p class="muted">This subject belongs to {{ subject.term }}. New items can only be added to current-term subjects.</p>{% endif %}
       {% if subject_notes %}<ul class="subject-note-list">{% for note in subject_notes %}<li class="subject-note-card note-card" role="button" tabindex="0" aria-label="Open note for {{ subject.course.name }}" data-note-card data-note-edit-url="{% url 'note_edit' note.pk %}" data-note-delete-url="{% url 'note_delete' note.pk %}" data-note-next="{{ safe_next }}" data-note-subject-id="{{ note.subject_id }}" data-note-subject-name="{{ note.subject.course.name }}" data-note-subject-code="{{ note.subject.course.code }}" data-note-term="{{ note.subject.term }}" data-note-lecture-id="{{ note.lecture_id|default_if_none:'' }}" data-note-lecture-label="{% if note.lecture %}{{ note.lecture.get_day_of_week_display }} &#183; {{ note.lecture.start_time|time:'H:i' }}{% endif %}" data-note-title="{{ note.title }}" data-note-body="{{ note.body }}" data-note-updated-at="{{ note.updated_at|date:'c' }}" data-note-updated-label="{{ note.updated_at|date:'M j, Y, P' }}">
         <strong class="note-card-subject" dir="auto" data-card-subject>{{ subject.course.name }}</strong>{% if note.title %}<p class="note-card-title" dir="auto" data-card-title>{{ note.title }}</p>{% else %}<p class="note-card-title" dir="auto" data-card-title hidden></p>{% endif %}
         <div class="subject-note-body note-preview" dir="auto" data-card-body>{{ note.body }}</div><footer class="note-card-meta"><div><span data-card-lecture>{% if note.lecture %}{{ note.lecture.get_day_of_week_display }} &#183; {{ note.lecture.start_time|time:'H:i' }}{% endif %}</span><span data-card-term>{{ note.subject.term }}</span></div><time datetime="{{ note.updated_at|date:'c' }}" data-card-updated>Last edited: {{ note.updated_at|date:'M j, Y, P' }}</time></footer>
@@ -96,5 +97,6 @@
 </script>
 <script src="{% static 'planner/js/lecture_dialog.js' %}" defer></script>
 <script src="{% static 'planner/js/assessment_dialog.js' %}" defer></script>
+<script src="{% static 'planner/js/datetime_picker.js' %}" defer></script>
 <script src="{% static 'planner/js/note_dialog.js' %}" defer></script>
 {% endblock %}

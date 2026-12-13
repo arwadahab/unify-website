@@ -2,17 +2,10 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}">{% endblock %}
 {% block content %}
 <section class="notes-page" data-current-term="{{ current_term_name }}">
-  <header class="page-intro notes-page-heading"><div><h1>Notes</h1><p>Keep your subject and lecture notes together.</p></div><a class="subject-primary-button" href="{% url 'note_add' %}?next={{ safe_next|urlencode }}" data-note-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add note</a></header>
+  <header class="page-intro notes-page-heading"><div><h1>Notes</h1><p>Keep your subject and lecture notes together. <span class="notes-term-label">{{ current_term_name }}</span></p></div>{% if has_subjects %}<a class="subject-primary-button" href="{% url 'note_add' %}?next={{ safe_next|urlencode }}" data-note-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add note</a>{% endif %}</header>
   <form class="notes-filters card" method="get">
-    <label>Term<select name="term"><option value="{{ current_term_name }}" {% if is_current_term_scope %}selected{% endif %}>Current semester ({{ current_term_name }})</option><option value="all" {% if selected_term == 'all' %}selected{% endif %}>All terms</option>{% for option in other_term_options %}<option value="{{ option.term }}" {% if option.selected %}selected{% endif %}>{{ option.term }}</option>{% endfor %}</select></label>
-    <label>Subject<select name="subject"><option value="">All subjects</option>{% for term, term_subjects in grouped_subjects %}<optgroup label="{{ term }}">{% for subject in term_subjects %}<option value="{{ subject.pk }}" {% if selected_subject == subject.pk|stringformat:'s' %}selected{% endif %}>{{ subject.course.code }} - {{ subject.course.name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
-    <label>Lecture<select name="lecture" {% if not selected_subject %}disabled{% endif %}><option value="">All lectures</option>{% for lecture in lecture_options %}<option value="{{ lecture.pk }}" data-subject="{{ lecture.subject_id }}" {% if selected_lecture == lecture.pk|stringformat:'s' %}selected{% endif %}>{{ lecture.get_day_of_week_display }} · {{ lecture.start_time|time:'H:i' }}</option>{% endfor %}</select></label>
+    <label>Subject<select name="subject"><option value="">All subjects</option>{% for subject in subjects %}<option value="{{ subject.pk }}" {% if selected_subject == subject.pk|stringformat:'s' %}selected{% endif %}>{{ subject.course.code }} - {{ subject.course.name }}</option>{% endfor %}</select></label>
     <label class="notes-search">Search<input type="search" name="q" value="{{ search_query }}" placeholder="Search title or note"></label>
-    <div class="notes-scope-toggle" role="group" aria-label="Note type">
-      <button type="submit" name="scope" value="all" class="{% if scope == 'all' %}active{% endif %}">All notes</button>
-      <button type="submit" name="scope" value="whole" class="{% if scope == 'whole' %}active{% endif %}">Whole subject only</button>
-      <button type="submit" name="scope" value="lecture" class="{% if scope == 'lecture' %}active{% endif %}">Lecture notes only</button>
-    </div>
     <button class="subject-secondary-button notes-filter-submit" type="submit">Filter</button>
   </form>
   {% if note_cards %}<div class="notes-grid" data-notes-grid>{% for item in note_cards %}<article class="note-card card" role="button" tabindex="0" aria-label="Open note for {{ item.note.subject.course.name }}" data-note-card data-note-edit-url="{% url 'note_edit' item.note.pk %}" data-note-delete-url="{% url 'note_delete' item.note.pk %}" data-note-next="{{ safe_next }}" data-note-subject-id="{{ item.note.subject_id }}" data-note-subject-name="{{ item.note.subject.course.name }}" data-note-subject-code="{{ item.note.subject.course.code }}" data-note-term="{{ item.note.subject.term }}" data-note-lecture-id="{{ item.note.lecture_id|default_if_none:'' }}" data-note-lecture-label="{{ item.lecture_badge }}" data-note-title="{{ item.note.title }}" data-note-body="{{ item.note.body }}" data-note-updated-at="{{ item.note.updated_at|date:'c' }}" data-note-updated-label="{{ item.note.updated_at|date:'M j, Y, P' }}">
@@ -21,9 +14,10 @@
     <footer class="note-card-meta"><div><span data-card-lecture>{{ item.lecture_badge }}</span><span data-card-term>{{ item.note.subject.term }}</span></div><time datetime="{{ item.note.updated_at|date:'c' }}" data-card-updated>Last edited: {{ item.note.updated_at|date:'M j, Y, P' }}</time></footer>
     <button class="note-card-delete" type="button" data-note-delete-trigger aria-label="Delete note for {{ item.note.subject.course.name }}" title="Delete note"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
   </article>{% endfor %}</div>
-  {% elif is_current_term_scope and not has_nonterm_filters %}<section class="notes-empty card"><h2>No notes in the current semester yet</h2><p>Notes for {{ current_term_name }} will appear here.</p><a class="subject-secondary-button" href="?term=all">Show all terms</a></section>
+  {% elif not has_subjects %}<section class="notes-empty card"><h2>Add your {{ current_term_name }} subjects first</h2><p>Add current-term subjects before creating notes.</p><a class="subject-primary-button" href="{% url 'subjects' %}">Go to Subjects</a></section>
+  {% elif not has_filters %}<section class="notes-empty card"><h2>No notes in the current semester yet</h2><p>Notes for {{ current_term_name }} will appear here.</p></section>
   {% elif has_filters %}<section class="notes-empty card"><h2>No notes match your filters</h2><p>Try changing the term, subject, lecture, or search.</p></section>
-  {% else %}<section class="notes-empty card"><h2>No notes yet</h2><p>Add a note to a subject or lecture to see it here.</p><a class="subject-primary-button" href="{% url 'note_add' %}" data-note-dialog>Add note</a></section>{% endif %}
+  {% else %}<section class="notes-empty card"><h2>No notes match your filters</h2><p>Try changing the subject, lecture, or search.</p></section>{% endif %}
 </section>
 {% include 'planner/_note_dialogs.html' %}
 <script src="{% static 'planner/js/note_dialog.js' %}" defer></script>

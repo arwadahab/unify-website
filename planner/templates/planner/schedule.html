@@ -1,27 +1,19 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}">{% endblock %}
 {% block content %}
 <section class="schedule-page">
   <div class="page-intro schedule-intro">
     <div><h1>Schedule</h1><p>Your weekly class schedule</p></div>
     <div class="schedule-toolbar">
-      <form method="get" class="schedule-term-form">
-        <label for="schedule-term">Term</label>
-        <select id="schedule-term" name="term" class="schedule-term-select" onchange="this.form.submit()">
-          {% for option in term_option_items %}<option value="{{ option.term }}" {% if option.selected %}selected{% endif %}>{% if option.selected and is_current_term_scope %}{{ option.term }} (current){% else %}{{ option.term }}{% endif %}</option>{% endfor %}
-        </select>
-        <button class="schedule-filter-button" type="submit">Show</button>
-      </form>
-      <a class="schedule-current-button" href="?term={{ current_term_name|urlencode }}" {% if is_current_term_scope %}aria-current="page"{% endif %}><i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Current semester</a>
-      {% if has_subjects %}<a class="subject-primary-button schedule-add-button" href="{% url 'lecture_add' %}?term={{ selected_term|urlencode }}&amp;next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add lecture</a>{% endif %}
+      {% if has_subjects %}<a class="subject-primary-button schedule-add-button" href="{% url 'lecture_add' %}?next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add lecture</a>{% endif %}
     </div>
   </div>
 
   {% if not has_subjects %}
-    <section class="schedule-empty card"><span class="schedule-empty-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><h2>Add your subjects first</h2><p>Add subjects to this term before scheduling lectures.</p><a class="subject-primary-button" href="{% url 'subjects' %}">Go to Subjects</a></section>
+    <section class="schedule-empty card"><span class="schedule-empty-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><h2>Add your {{ current_term_name }} subjects first</h2><p>Add subjects to this term before scheduling lectures.</p><a class="subject-primary-button" href="{% url 'subjects' %}">Go to Subjects</a></section>
   {% else %}
-    {% if not any_lectures %}<section class="schedule-empty card"><h2>No lectures yet</h2><p>Add lectures to see your week here.</p><a class="subject-primary-button" href="{% url 'lecture_add' %}?term={{ selected_term|urlencode }}&amp;next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add lecture</a></section>{% endif %}
+    {% if not any_lectures %}<section class="schedule-empty card"><h2>No lectures yet</h2><p>Add lectures to see your week here.</p><a class="subject-primary-button" href="{% url 'lecture_add' %}?next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add lecture</a></section>{% endif %}
     <div class="schedule-week">
       {% for day in day_cards %}
         <section class="schedule-day {% if day.key == today %}today-day{% endif %}" aria-labelledby="schedule-{{ day.key }}">
@@ -38,4 +30,5 @@
 </section>
 <script src="{% static 'planner/js/lecture_dialog.js' %}" defer></script>
 <script src="{% static 'planner/js/note_dialog.js' %}" defer></script>
+<script src="{% static 'planner/js/datetime_picker.js' %}" defer></script>
 {% endblock %}

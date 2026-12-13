@@ -741,7 +741,7 @@ class SubjectViewTests(TestCase):
         self.assertEqual(other_response.status_code, 404)
 
 
-@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], CURRENT_TERM="Fall 2026")
 class LectureScheduleTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
@@ -878,7 +878,7 @@ class LectureScheduleTests(TestCase):
         post_data["confirm_overlap"] = "1"
         saved_response = self.client.post(reverse("lecture_add"), post_data)
 
-        self.assertRedirects(saved_response, f"{reverse('schedule')}?term=Fall%202026")
+        self.assertRedirects(saved_response, reverse("schedule"))
         self.assertEqual(Lecture.objects.count(), 2)
 
     def test_ajax_partial_and_invalid_form_status(self):
@@ -896,7 +896,7 @@ class LectureScheduleTests(TestCase):
         self.assertEqual(saved_response.status_code, 200)
         self.assertJSONEqual(saved_response.content, {
             "ok": True,
-            "redirect": f"{reverse('schedule')}?term=Fall+2026",
+            "redirect": reverse("schedule"),
         })
 
         invalid_response = self.client.post(reverse("lecture_add") + "?term=Fall%202026", {
@@ -914,7 +914,7 @@ class LectureScheduleTests(TestCase):
             "remind_before_minutes": "", "next": "https://example.com/",
         })
 
-        self.assertRedirects(response, f"{reverse('schedule')}?term=Fall%202026")
+        self.assertRedirects(response, reverse("schedule"))
 
     def test_deleting_subject_cascades_to_lectures(self):
         lecture = self.make_lecture()
@@ -1260,7 +1260,7 @@ class GPAViewTests(TestCase):
         self.assertContains(response, f'value="{self.subject_b.pk}" checked')
 
 
-@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], TIME_ZONE="Africa/Cairo")
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], TIME_ZONE="Africa/Cairo", CURRENT_TERM="Fall 2026")
 class AssessmentTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
@@ -1692,7 +1692,7 @@ class NoteTests(TestCase):
         Note.objects.create(user=self.other_user, subject=self.foreign_subject, title="Secret zebra", body="Secret searchable zebra")
 
         all_notes = self.client.get(reverse("notes"), {"term": "all"})
-        self.assertEqual(set(self.note_ids(all_notes)), {subject_note.pk, lecture_note.pk, other_lecture_note.pk})
+        self.assertEqual(set(self.note_ids(all_notes)), {subject_note.pk, lecture_note.pk})
         subject_filter = self.client.get(reverse("notes"), {"subject": self.subject.pk})
         self.assertEqual(set(self.note_ids(subject_filter)), {subject_note.pk, lecture_note.pk})
         combined = self.client.get(reverse("notes"), {
@@ -1785,6 +1785,46 @@ class CurrentTermScopeTests(TestCase):
         course = Course.objects.create(code=code, name=f"Course {code}", credits=3)
         return Subject.objects.create(user=user, course=course, term=term)
 
+    def test_forms_limit_subject_choices_and_reject_other_terms(self):
+        current = self.make_subject(self.user, "NOW101", "fall 2027")
+        old = self.make_subject(self.user, "OLD101", "Spring 2027")
+        foreign = self.make_subject(self.other_user, "PRIV101", "Fall 2027")
+        lecture = LectureForm(user=self.user, term="Fall 2027")
+        assessment = AssessmentForm(user=self.user)
+        note = NoteForm(user=self.user)
+        for form in (lecture, assessment, note):
+            self.assertEqual(set(form.fields["subject"].queryset.values_list("pk", flat=True)), {current.pk})
+            self.assertNotIn(foreign.pk, form.fields["subject"].queryset.values_list("pk", flat=True))
+        invalid_lecture = LectureForm({"term":"Fall 2027", "subject":old.pk, "day_of_week":"mon", "start_time":"09:00", "end_time":"10:00"}, user=self.user)
+        invalid_assessment = AssessmentForm({"subject":old.pk, "title":"Past", "type":"quiz", "due_at":"2027-12-01T12:30"}, user=self.user)
+        invalid_note = NoteForm({"subject":old.pk, "lecture":"", "title":"Past", "body":"Past"}, user=self.user)
+        for form in (invalid_lecture, invalid_assessment, invalid_note):
+            self.assertFalse(form.is_valid())
+            self.assertEqual(form.errors["subject"], ["Choose a subject from the current term (Fall 2027)."])
+
+    def test_editing_existing_old_term_items_keeps_their_subject_selectable(self):
+        old = self.make_subject(self.user, "EDIT101", "Spring 2027")
+        lecture_item = Lecture.objects.create(subject=old, day_of_week="mon", start_time=time(9), end_time=time(10))
+        assessment_item = Assessment.objects.create(subject=old, title="Old quiz", type="quiz", due_at=timezone.make_aware(datetime(2027, 12, 1, 12)))
+        note_item = Note.objects.create(user=self.user, subject=old, body="Old note")
+        forms = [
+            LectureForm({"term":"Spring 2027", "subject":old.pk, "day_of_week":"mon", "start_time":"09:00", "end_time":"10:00"}, instance=lecture_item, user=self.user),
+            AssessmentForm({"subject":old.pk, "title":"Old quiz", "type":"quiz", "due_at":"2027-12-01T12:00"}, instance=assessment_item, user=self.user),
+            NoteForm({"subject":old.pk, "lecture":"", "title":"", "body":"Updated"}, instance=note_item, user=self.user),
+        ]
+        for form in forms:
+            self.assertTrue(form.is_valid(), form.errors)
+
+    def test_previous_term_subject_detail_hides_add_actions_but_keeps_existing_content(self):
+        old = self.make_subject(self.user, "DETAIL101", "Spring 2027")
+        Assessment.objects.create(subject=old, title="Historic quiz", type="quiz", due_at=timezone.make_aware(datetime(2027, 1, 1, 12)))
+        response = self.client.get(reverse("subject_detail", args=[old.pk]))
+        self.assertContains(response, "Historic quiz")
+        self.assertContains(response, "This subject belongs to Spring 2027")
+        self.assertNotContains(response, "Add lecture")
+        self.assertNotContains(response, "Add deadline")
+        self.assertNotContains(response, ">Add note<")
+
     def test_subjects_default_group_case_variants_and_all_scope(self):
         upper = self.make_subject(self.user, "UP101", "Fall 2027")
         lower = self.make_subject(self.user, "LOW101", "fall 2027")
@@ -1856,7 +1896,7 @@ class CurrentTermScopeTests(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data["term"], "Fall 2027")
 
-    def test_schedule_defaults_to_current_and_deduplicates_term_options(self):
+    def test_schedule_is_always_current_term_and_deduplicates_case_variants(self):
         current = self.make_subject(self.user, "SCH101", "Fall 2027")
         legacy = self.make_subject(self.user, "SCH102", "fall 2027")
         old = self.make_subject(self.user, "SCH103", "Spring 2027")
@@ -1866,10 +1906,13 @@ class CurrentTermScopeTests(TestCase):
         response = self.client.get(reverse("schedule"))
         lectures = [lecture for day in response.context["day_cards"] for lecture in day["lectures"]]
         self.assertEqual({lecture.room for lecture in lectures}, {"A1", "A2"})
-        self.assertEqual(response.context["term_options"].count("Fall 2027"), 1)
+        all_response = self.client.get(reverse("schedule"), {"term": "all"})
+        all_lectures = [lecture for day in all_response.context["day_cards"] for lecture in day["lectures"]]
+        self.assertEqual({lecture.pk for lecture in all_lectures}, {lecture.pk for lecture in lectures})
+        self.assertNotContains(response, 'name="term"')
         self.assertContains(response, "Current semester")
 
-    def test_assessment_counts_and_filters_follow_selected_term(self):
+    def test_assessment_counts_and_filters_always_follow_current_term(self):
         current = self.make_subject(self.user, "ASM101", "Fall 2027")
         legacy = self.make_subject(self.user, "ASM102", "fall 2027")
         old = self.make_subject(self.user, "ASM103", "Spring 2027")
@@ -1882,13 +1925,13 @@ class CurrentTermScopeTests(TestCase):
         self.assertEqual(response.context["counts"], {"all": 2, "pending": 1, "done": 1})
         self.assertEqual(response.context["pending_count"], 1)
         all_response = self.client.get(reverse("assessments"), {"term": "all"})
-        self.assertEqual(all_response.context["counts"]["all"], 3)
+        self.assertEqual(all_response.context["counts"]["all"], 2)
         filtered = self.client.get(reverse("assessments"), {
             "term": "all", "status": "pending", "type": "quiz", "subject": old.pk,
         })
-        self.assertEqual([item.title for item in filtered.context["items"]], ["Old quiz"])
+        self.assertEqual([item.title for item in filtered.context["items"]], ["Current pending"])
 
-    def test_notes_default_to_current_term_and_all_terms_remains_available(self):
+    def test_notes_always_show_only_current_term(self):
         current = self.make_subject(self.user, "NOT101", "fall 2027")
         old = self.make_subject(self.user, "NOT102", "Spring 2027")
         Note.objects.create(user=self.user, subject=current, body="Current note")
@@ -1897,12 +1940,12 @@ class CurrentTermScopeTests(TestCase):
         Note.objects.create(user=self.other_user, subject=foreign, body="Private note")
         response = self.client.get(reverse("notes"))
         self.assertEqual([item["note"].body for item in response.context["note_cards"]], ["Current note"])
-        self.assertContains(response, "Current semester (Fall 2027)")
+        self.assertContains(response, "Fall 2027")
         self.assertNotContains(response, "Private note")
         all_response = self.client.get(reverse("notes"), {"term": "all"})
-        self.assertEqual({item["note"].body for item in all_response.context["note_cards"]}, {"Current note", "Old note"})
+        self.assertEqual({item["note"].body for item in all_response.context["note_cards"]}, {"Current note"})
         combined = self.client.get(reverse("notes"), {"term": "all", "subject": old.pk, "q": "Old"})
-        self.assertEqual([item["note"].body for item in combined.context["note_cards"]], ["Old note"])
+        self.assertEqual(combined.context["note_cards"], [])
 
     def test_dashboard_deadlines_and_recent_notes_use_current_term(self):
         current = self.make_subject(self.user, "DB101", "fall 2027")

@@ -10,7 +10,7 @@ from .account_utils import get_user_code, normalize_student_code
 from .models import Assessment, GPAStart, Lecture, Note, Subject, UserProfile
 from .grades import GRADE_CHOICES, POINTS, points_for
 from .schedule_utils import find_conflicts
-from .terms import canonical_term, current_term, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key
+from .terms import canonical_term, current_term, current_term_subjects, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key
 
 
 class SignUpForm(UserCreationForm):
@@ -126,7 +126,7 @@ class SubjectChoiceField(forms.ModelChoiceField):
 
 
 class LectureForm(forms.ModelForm):
-    subject = SubjectChoiceField(queryset=Subject.objects.none())
+    subject = SubjectChoiceField(queryset=Subject.objects.none(), error_messages={"invalid_choice": "Choose a subject from the current term."})
     term = forms.CharField(widget=forms.HiddenInput)
     remind_before_minutes = forms.TypedChoiceField(
         choices=Lecture.REMINDER_CHOICES,
@@ -150,13 +150,14 @@ class LectureForm(forms.ModelForm):
             term = kwargs["instance"].subject.term
         self.term = term or ""
         super().__init__(*args, **kwargs)
-        subjects = filter_term_queryset(
-            Subject.objects.filter(user=user), self.term,
-        ).select_related("course")
+        subjects = current_term_subjects(user)
+        if self.instance.pk and self.instance.subject_id:
+            subjects = subjects | Subject.objects.filter(user=user, pk=self.instance.subject_id).select_related("course")
         if locked_subject is not None:
             subjects = subjects.filter(pk=locked_subject.pk)
             self.initial["subject"] = locked_subject
         self.fields["subject"].queryset = subjects
+        self.fields["subject"].error_messages["invalid_choice"] = f"Choose a subject from the current term ({current_term()})."
         self.fields["term"].initial = self.term
         self.conflicts = []
 
@@ -214,7 +215,7 @@ class AssessmentForm(forms.ModelForm):
     )
     subject = SubjectChoiceField(
         queryset=Subject.objects.none(),
-        error_messages={"invalid_choice": "Choose one of your subjects."},
+        error_messages={"invalid_choice": "Choose a subject from the current term."},
     )
     weight = forms.DecimalField(
         max_digits=5,
@@ -257,27 +258,18 @@ class AssessmentForm(forms.ModelForm):
         self.user = user
         self.locked_subject = locked_subject
         super().__init__(*args, **kwargs)
-        subjects = Subject.objects.filter(user=user).select_related("course")
+        subjects = current_term_subjects(user)
+        if self.instance.pk and self.instance.subject_id:
+            subjects = subjects | Subject.objects.filter(user=user, pk=self.instance.subject_id).select_related("course")
         if locked_subject is not None:
             subjects = subjects.filter(pk=locked_subject.pk)
             self.initial["subject"] = locked_subject
             self.fields["subject"].widget = forms.HiddenInput()
         self.fields["subject"].queryset = subjects
 
-        grouped_subjects = {}
-        for subject in subjects:
-            grouped_subjects.setdefault(canonical_term(subject.term), []).append(subject)
-        ordered_terms = sorted(
-            grouped_subjects,
-            key=lambda term: (0 if is_current_term(term) else 1, term_sort_key(term)),
-        )
-        self.fields["subject"].choices = [
-            ("", "Choose a subject"),
-            *[
-                (term, [(subject.pk, f"{subject.course.code} - {subject.course.name}")
-                        for subject in grouped_subjects[term]])
-                for term in ordered_terms
-            ],
+        self.fields["subject"].error_messages["invalid_choice"] = f"Choose a subject from the current term ({current_term()})."
+        self.fields["subject"].choices = [("", "Choose a subject")] + [
+            (subject.pk, f"{subject.course.code} - {subject.course.name}") for subject in subjects
         ]
         if not self.is_bound and not self.instance.pk:
             self.initial.setdefault("type", Assessment.Type.QUIZ)
@@ -288,7 +280,7 @@ class AssessmentForm(forms.ModelForm):
 
 
 class NoteForm(forms.ModelForm):
-    subject = SubjectChoiceField(queryset=Subject.objects.none())
+    subject = SubjectChoiceField(queryset=Subject.objects.none(), error_messages={"invalid_choice": "Choose a subject from the current term."})
     lecture = forms.ModelChoiceField(queryset=Lecture.objects.none(), required=False)
 
     class Meta:
@@ -304,30 +296,23 @@ class NoteForm(forms.ModelForm):
         self.locked_subject = locked_subject
         self.locked_lecture = locked_lecture
         super().__init__(*args, **kwargs)
-        subjects = Subject.objects.filter(user=user).select_related("course")
+        subjects = current_term_subjects(user)
+        if self.instance.pk and self.instance.subject_id:
+            subjects = subjects | Subject.objects.filter(user=user, pk=self.instance.subject_id).select_related("course")
         if locked_subject is not None:
             subjects = subjects.filter(pk=locked_subject.pk)
             self.initial["subject"] = locked_subject
             self.fields["subject"].widget = forms.HiddenInput()
         self.fields["subject"].queryset = subjects
+        self.fields["subject"].error_messages["invalid_choice"] = f"Choose a subject from the current term ({current_term()})."
 
-        grouped_subjects = {}
-        for subject in subjects:
-            grouped_subjects.setdefault(canonical_term(subject.term), []).append(subject)
-        ordered_terms = sorted(
-            grouped_subjects,
-            key=lambda term: (0 if is_current_term(term) else 1, term_sort_key(term)),
-        )
-        self.fields["subject"].choices = [
-            ("", "Choose a subject"),
-            *[
-                (term, [(subject.pk, f"{subject.course.code} - {subject.course.name}")
-                        for subject in grouped_subjects[term]])
-                for term in ordered_terms
-            ],
+        self.fields["subject"].choices = [("", "Choose a subject")] + [
+            (subject.pk, f"{subject.course.code} - {subject.course.name}") for subject in subjects
         ]
 
-        lectures = Lecture.objects.filter(subject__user=user).select_related("subject", "subject__course")
+        lectures = Lecture.objects.filter(subject__in=subjects).select_related("subject", "subject__course")
+        if self.instance.pk and self.instance.lecture_id:
+            lectures = lectures | Lecture.objects.filter(pk=self.instance.lecture_id, subject__user=user).select_related("subject", "subject__course")
         if locked_subject is not None:
             lectures = lectures.filter(subject=locked_subject)
         if locked_lecture is not None:

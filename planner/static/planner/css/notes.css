@@ -2,14 +2,14 @@
 .notes-page-heading { align-items:center; }
 .notes-page-heading h1 { margin:0; color:var(--text); font-size:27px; letter-spacing:-.6px; }
 .notes-page-heading p { margin:6px 0 0; color:var(--text-muted); font-size:13px; }
-.notes-filters { display:grid; grid-template-columns:minmax(165px,1fr) minmax(150px,1fr) minmax(150px,1fr) minmax(180px,1.2fr) auto auto; align-items:end; gap:11px; padding:15px; }
+.notes-filters { display:grid; grid-template-columns:minmax(220px,1fr) minmax(220px,1fr) auto; align-items:end; gap:11px; padding:15px; }
 .notes-filters label { display:grid; gap:5px; color:var(--text-muted); font-size:11px; font-weight:700; }
 .notes-filters select,.notes-filters input { width:100%; min-width:0; height:42px; box-sizing:border-box; padding:0 11px; color:var(--text); background:#fff; border:1px solid var(--border); border-radius:9px; font:inherit; font-size:12px; }
 .notes-filters select:focus,.notes-filters input:focus,.note-form-body input:focus,.note-form-body select:focus,.note-form-body textarea:focus { outline:3px solid var(--primary-light); outline-offset:1px; border-color:var(--primary); }
 .notes-scope-toggle { display:flex; align-items:center; gap:3px; min-height:42px; padding:3px; background:#f4f5f8; border-radius:9px; }
 .notes-scope-toggle button { min-height:34px; padding:0 9px; color:var(--text-muted); background:transparent; border:0; border-radius:7px; font:inherit; font-size:10px; font-weight:700; white-space:nowrap; cursor:pointer; }
 .notes-scope-toggle button.active { color:var(--primary); background:#fff; box-shadow:var(--shadow-card); }
-.notes-filter-submit { min-height:42px; }
+.notes-filter-submit { width:max-content; min-height:36px; padding:0 13px; font-size:12px; }
 .notes-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .note-card { min-width:0; padding:17px; }
 .note-card > header { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
@@ -145,3 +145,4 @@
 @media(prefers-reduced-motion:reduce) {
   .note-card,.note-card-delete { transition:none; }
 }
+.notes-term-label { display:inline-flex; margin-left:8px; padding:4px 9px; border:1px solid var(--border); border-radius:999px; color:var(--text-muted); font-size:.78em; }

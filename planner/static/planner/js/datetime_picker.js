@@ -1,0 +1,47 @@
+(() => {
+  const pad = (value) => String(value).padStart(2, '0');
+  const parse = (value) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value || '');
+    return match ? new Date(+match[1], +match[2] - 1, +match[3], +match[4], +match[5]) : null;
+  };
+  const format = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const label = (date) => date.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const monthLabel = (date) => date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const init = (root = document) => root.querySelectorAll('input[type="datetime-local"]:not([data-picker-ready])').forEach((input) => {
+    input.dataset.pickerReady = 'true'; input.required = false; input.setAttribute('aria-hidden', 'true'); input.tabIndex = -1;
+    const wrapper = document.createElement('div'); wrapper.className = 'dt-picker';
+    input.parentNode.insertBefore(wrapper, input); wrapper.append(input);
+    input.classList.add('dt-native');
+    const trigger = document.createElement('button'); trigger.type = 'button'; trigger.className = 'dt-trigger'; trigger.setAttribute('aria-haspopup', 'dialog'); trigger.setAttribute('aria-expanded', 'false'); trigger.textContent = '▦  Pick a date and time';
+    const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'dt-clear'; clear.setAttribute('aria-label', 'Clear date and time'); clear.textContent = '×';
+    const panel = document.createElement('div'); panel.className = 'dt-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Choose date and time'); panel.hidden = true;
+    wrapper.append(trigger, clear, panel);
+    const error = wrapper.parentElement.querySelector('.field-error');
+    if (wrapper.parentElement.classList.contains('has-error')) { trigger.setAttribute('aria-invalid', 'true'); if (error) { error.id ||= `${input.id}-error`; trigger.setAttribute('aria-describedby', error.id); } }
+    let selected = parse(input.value); let view = selected || new Date(); let timeTouched = !!selected; let focusDate = selected || new Date();
+    const sync = () => { trigger.textContent = selected ? `▦  ${label(selected)}` : '▦  Pick a date and time'; clear.hidden = !selected; input.value = selected ? format(selected) : ''; input.dispatchEvent(new Event('change', { bubbles: true })); };
+    const build = () => {
+      const month = view.getMonth(), year = view.getFullYear();
+      const first = new Date(year, month, 1); const start = new Date(year, month, 1 - first.getDay());
+      panel.innerHTML = `<div class="dt-heading"><button type="button" data-month="-1" aria-label="Previous month">‹</button><strong>${monthLabel(view)}</strong><button type="button" data-month="1" aria-label="Next month">›</button></div><div class="dt-week">${['S','M','T','W','T','F','S'].map((x) => `<span>${x}</span>`).join('')}</div><div class="dt-days">${Array.from({length:42},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);const key=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;const today=new Date();const chosen=selected&&key===format(selected).slice(0,10);return `<button type="button" class="dt-day ${d.getMonth()!==month?'other':''} ${chosen?'selected':''} ${d.toDateString()===today.toDateString()?'today':''}" data-date="${key}" aria-label="${d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}" tabindex="${d.toDateString()===focusDate.toDateString()?'0':'-1'}">${d.getDate()}</button>`}).join('')}</div><div class="dt-quick"><button type="button" data-quick="0">Today</button><button type="button" data-quick="1">Tomorrow</button><button type="button" data-quick="7">Next week</button></div><div class="dt-times">${['09:00','12:00','15:00','18:00','23:59'].map(t=>`<button type="button" data-time="${t}">${new Date(`2000-01-01T${t}`).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}</button>`).join('')}</div><label class="dt-custom">Time <input type="time" step="300" value="${selected?`${pad(selected.getHours())}:${pad(selected.getMinutes())}`:'23:59'}"></label><footer><button type="button" data-clear>Clear</button><button type="button" data-today>Today</button><button type="button" data-done>Done</button></footer>`;
+    };
+    const open = () => { view = selected || new Date(); build(); panel.hidden = false; trigger.setAttribute('aria-expanded','true'); panel.querySelector('.dt-day[tabindex="0"]')?.focus(); };
+    const close = () => { panel.hidden = true; trigger.setAttribute('aria-expanded','false'); trigger.focus(); };
+    trigger.addEventListener('click', () => panel.hidden ? open() : close()); clear.addEventListener('click', () => { selected=null; timeTouched=false; sync(); });
+    panel.addEventListener('click', (event) => {
+      const b=event.target.closest('button'); if(!b)return;
+      if(b.dataset.month){view=new Date(view.getFullYear(),view.getMonth()+Number(b.dataset.month),1);build();}
+      else if(b.dataset.date){const [y,m,d]=b.dataset.date.split('-').map(Number); const base=selected||new Date(y,m-1,d,23,59); selected=new Date(y,m-1,d,timeTouched?base.getHours():23,timeTouched?base.getMinutes():59);view=selected;sync();build();}
+      else if(b.dataset.quick!==undefined){const d=new Date();d.setDate(d.getDate()+Number(b.dataset.quick));selected=new Date(d.getFullYear(),d.getMonth(),d.getDate(),23,59);timeTouched=false;view=selected;sync();build();}
+      else if(b.dataset.time){const [h,m]=b.dataset.time.split(':').map(Number);const base=selected||new Date();selected=new Date(base.getFullYear(),base.getMonth(),base.getDate(),h,m);timeTouched=true;sync();build();}
+      else if(b.dataset.clear){selected=null;timeTouched=false;sync();build();}
+      else if(b.dataset.today){const d=new Date();selected=new Date(d.getFullYear(),d.getMonth(),d.getDate(),timeTouched&&selected?selected.getHours():23,timeTouched&&selected?selected.getMinutes():59);timeTouched=!!selected;view=selected;sync();build();}
+      else if(b.dataset.done)close();
+    });
+    panel.addEventListener('change',(event)=>{if(event.target.matches('input[type=time]')){const [h,m]=event.target.value.split(':').map(Number);const base=selected||new Date();selected=new Date(base.getFullYear(),base.getMonth(),base.getDate(),h,m);timeTouched=true;sync();build();}});
+    panel.addEventListener('keydown',(event)=>{const day=event.target.closest('.dt-day');if(!day)return;let d=parse(`${day.dataset.date}T12:00`);if(event.key==='ArrowLeft')d.setDate(d.getDate()-1);else if(event.key==='ArrowRight')d.setDate(d.getDate()+1);else if(event.key==='ArrowUp')d.setDate(d.getDate()-7);else if(event.key==='ArrowDown')d.setDate(d.getDate()+7);else if(event.key==='PageUp')view=new Date(view.getFullYear(),view.getMonth()-1,1);else if(event.key==='PageDown')view=new Date(view.getFullYear(),view.getMonth()+1,1);else if(event.key==='Escape'){event.preventDefault();close();return;}else if(event.key==='Enter'||event.key===' '){event.preventDefault();day.click();return;}else return;event.preventDefault();focusDate=d;view=new Date(d.getFullYear(),d.getMonth(),1);build();panel.querySelector(`.dt-day[aria-label="${d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}"]`)?.focus();});
+    document.addEventListener('pointerdown',(event)=>{if(!wrapper.contains(event.target)&&!panel.hidden)close();}); sync();
+  });
+  window.initDateTimePickers = init;
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>init());else init();
+})();

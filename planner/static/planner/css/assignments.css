@@ -114,3 +114,4 @@
   .dashboard-deadline-link { flex-wrap:wrap; padding:12px 0; }
   .dashboard-deadline-link .item-copy { flex-basis:calc(100% - 50px); }
 }
+.assessment-term-label { display:inline-flex; margin-left:8px; padding:4px 9px; border:1px solid var(--border); border-radius:999px; color:var(--text-muted); font-size:.78em; }
