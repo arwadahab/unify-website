@@ -1,0 +1,3 @@
+{% extends 'planner/base.html' %}{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}">{% endblock %}
+{% block content %}<section class="note-edit-page"><a class="subject-back-link" href="{{ next_url }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to notes</a>{% include 'planner/_note_form.html' %}</section>{% include 'planner/_note_dialogs.html' %}<script src="{% static 'planner/js/note_dialog.js' %}" defer></script>{% endblock %}

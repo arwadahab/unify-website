@@ -1,1 +1,66 @@
-{% extends 'planner/base.html' %}{% load static %}{% block content %}<div class="page-intro"><div><h1>Settings</h1><p>Manage your preferences</p></div></div><section class="card placeholder-card"><h2>Settings</h2></section>{% endblock %}
+{% extends 'planner/base.html' %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/settings.css' %}">{% endblock %}
+{% block content %}
+<div class="page-intro settings-intro"><div><h1>Settings</h1><p>Manage your profile, security, and account data.</p></div></div>
+<div class="settings-grid">
+  <section class="card settings-card" aria-labelledby="profile-heading">
+    <div class="settings-card-heading"><div><h2 id="profile-heading">Profile</h2><p>Update the details shown around Unify.</p></div></div>
+    {% if messages %}<div class="settings-messages" aria-live="polite">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+    <form method="post" class="settings-form">
+      {% csrf_token %}<input type="hidden" name="form_action" value="profile">
+      <div class="settings-field"><label for="id_username">Username</label><input id="id_username" value="{{ user.username }}" readonly></div>
+      {% for field in profile_form %}<div class="settings-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<span class="settings-error">{{ error }}</span>{% endfor %}</div>{% endfor %}
+      {% for error in profile_form.non_field_errors %}<p class="settings-error">{{ error }}</p>{% endfor %}
+      <div class="settings-actions"><button class="subject-primary-button" type="submit">Save profile</button></div>
+    </form>
+  </section>
+
+  <section class="card settings-card" aria-labelledby="security-heading">
+    <div class="settings-card-heading"><div><h2 id="security-heading">Security</h2><p>Keep your account protected with a strong password.</p></div></div>
+    <a class="subject-secondary-button" href="{% url 'password_change' %}">Change password</a>
+  </section>
+
+  <section class="card settings-card" aria-labelledby="overview-heading">
+    <div class="settings-card-heading"><div><h2 id="overview-heading">Account overview</h2><p>Information currently stored for your account.</p></div></div>
+    <p class="settings-joined">Joined {{ user.date_joined|date:"F j, Y" }}</p>
+    <dl class="settings-counts">
+      <div><dt>Subjects</dt><dd>{{ account_counts.subjects }}</dd></div><div><dt>Lectures</dt><dd>{{ account_counts.lectures }}</dd></div>
+      <div><dt>Assessments pending</dt><dd>{{ account_counts.assessments_pending }}</dd></div><div><dt>Assessments done</dt><dd>{{ account_counts.assessments_done }}</dd></div>
+      <div><dt>Tasks</dt><dd>{{ account_counts.tasks }}</dd></div><div><dt>Notes</dt><dd>{{ account_counts.notes }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="card settings-card" aria-labelledby="export-heading">
+    <div class="settings-card-heading"><div><h2 id="export-heading">Export my data</h2><p>Download a JSON copy of your profile and planner data.</p></div></div>
+    <a class="subject-secondary-button" href="{% url 'export_my_data' %}">Download my data</a>
+  </section>
+
+  <section class="card settings-card" aria-labelledby="about-heading">
+    <div class="settings-card-heading"><div><h2 id="about-heading">About this app</h2><p>Semester dates are currently managed by an administrator.</p></div></div>
+    <dl class="settings-about"><div><dt>Current term</dt><dd>{{ current_term_name }}</dd></div><div><dt>Semester starts</dt><dd>{{ semester_start|date:"F j, Y" }}</dd></div><div><dt>Semester length</dt><dd>{{ semester_weeks }} weeks</dd></div></dl>
+    <p class="settings-hint">These semester settings are set by the administrator for now.</p>
+  </section>
+
+  <section class="card settings-card settings-danger" aria-labelledby="danger-heading">
+    <div class="settings-card-heading"><div><span class="settings-danger-badge">Danger zone</span><h2 id="danger-heading">Delete my account</h2><p>Permanently remove your account and its data.</p></div></div>
+    {% if deletion_blocked %}<p class="settings-error">Staff and administrator accounts cannot be deleted from this page.</p>{% else %}
+      {% if deletion_error %}<p class="settings-error" role="alert" aria-live="polite">{{ deletion_error }}</p>{% endif %}
+      {% if delete_form.errors %}<div class="settings-error" role="alert">{% for field in delete_form %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}</div>{% endif %}
+      <p class="settings-delete-counts">This will delete your account, {{ account_counts.subjects }} subjects, {{ account_counts.lectures }} lectures, {{ account_counts.assessments_pending|add:account_counts.assessments_done }} assessments, {{ account_counts.tasks }} tasks, {{ account_counts.notes }} notes, {{ account_counts.gpa_start }} GPA starting point, and {{ account_counts.gpa_snapshots }} GPA snapshots.</p>
+      <button class="subject-danger-button" type="button" data-open-delete>Delete account</button>
+      <dialog class="settings-delete-dialog" data-delete-dialog aria-labelledby="delete-dialog-title">
+        <form method="post" class="settings-delete-form">
+          {% csrf_token %}<input type="hidden" name="form_action" value="delete">
+          <h2 id="delete-dialog-title">Delete your account?</h2>
+          <p>This permanently deletes your account, {{ account_counts.subjects }} subjects, {{ account_counts.lectures }} lectures, {{ account_counts.assessments_pending|add:account_counts.assessments_done }} assessments, {{ account_counts.tasks }} tasks, {{ account_counts.notes }} notes, {{ account_counts.gpa_start }} GPA starting point, and {{ account_counts.gpa_snapshots }} GPA snapshots.</p>
+          {% if deletion_error %}<p class="settings-error" role="alert">{{ deletion_error }}</p>{% endif %}
+          {% for field in delete_form %}<div class="settings-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<span class="settings-error">{{ error }}</span>{% endfor %}</div>{% endfor %}
+          <div class="settings-dialog-actions"><button class="subject-secondary-button" type="button" data-close-delete>Cancel</button><button class="subject-danger-button" type="submit">Permanently delete</button></div>
+        </form>
+      </dialog>
+    {% endif %}
+  </section>
+</div>
+<script defer src="{% static 'planner/js/settings.js' %}"></script>
+{% endblock %}

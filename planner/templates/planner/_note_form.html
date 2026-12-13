@@ -1,0 +1,13 @@
+<form class="note-form-card {% if drawer %}note-dialog-form{% endif %}" method="post" action="{{ form_action }}" {% if drawer %}data-ajax-note-form{% endif %}>
+  {% csrf_token %}<input type="hidden" name="next" value="{{ next_url }}">
+  <header class="note-form-heading"><h2>{% if form.instance.pk %}Edit note{% else %}Add note{% endif %}</h2>{% if drawer %}<button class="subject-icon-button" type="button" data-close-note-dialog aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>{% endif %}</header>
+  <div class="note-form-body">
+    {% if locked_subject %}<div class="subject-form-field"><label>Subject</label><div class="readonly-value">{{ locked_subject.course.code }} - {{ locked_subject.course.name }} <i class="fa-solid fa-lock" aria-hidden="true"></i></div>{{ form.subject }}</div>{% else %}<div class="subject-form-field {% if form.subject.errors %}has-error{% endif %}"><label for="{{ form.subject.id_for_label }}">Subject</label>{{ form.subject }}{% for error in form.subject.errors %}<p class="field-error">{{ error }}</p>{% endfor %}</div>{% endif %}
+    {% if locked_lecture %}<div class="subject-form-field"><label>Lecture</label><div class="readonly-value">{{ locked_lecture.get_day_of_week_display }} · {{ locked_lecture.start_time|time:'H:i' }} <i class="fa-solid fa-lock" aria-hidden="true"></i></div>{{ form.lecture }}</div>{% else %}<div class="subject-form-field {% if form.lecture.errors %}has-error{% endif %}"><label for="{{ form.lecture.id_for_label }}">Lecture <span>(optional)</span></label>{{ form.lecture }}{% for error in form.lecture.errors %}<p class="field-error">{{ error }}</p>{% endfor %}</div>{% endif %}
+    <div class="subject-form-field {% if form.title.errors %}has-error{% endif %}"><label for="{{ form.title.id_for_label }}">Title <span>(optional)</span></label>{{ form.title }}{% for error in form.title.errors %}<p class="field-error">{{ error }}</p>{% endfor %}</div>
+    <div class="subject-form-field note-body-field {% if form.body.errors %}has-error{% endif %}"><label for="{{ form.body.id_for_label }}">Note</label>{{ form.body }}{% for error in form.body.errors %}<p class="field-error">{{ error }}</p>{% endfor %}</div>
+    {% if form.non_field_errors %}{% for error in form.non_field_errors %}<p class="field-error">{{ error }}</p>{% endfor %}{% endif %}
+  </div>
+  {{ form.lecture_subject_map|json_script:'note-lecture-subject-map' }}
+  <footer class="note-form-actions"><button class="subject-primary-button" type="submit">Save</button>{% if drawer %}<button class="subject-secondary-button" type="button" data-close-note-dialog>Cancel</button>{% else %}<a class="subject-secondary-button" href="{{ next_url }}">Cancel</a>{% endif %}</footer>
+</form>

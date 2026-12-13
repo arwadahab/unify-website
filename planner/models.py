@@ -270,3 +270,23 @@ class Assessment(models.Model):
         from .assessment_utils import due_date_label
 
         return due_date_label(self.due_at, overdue=self.is_overdue)
+
+
+class Note(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notes")
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="notes")
+    lecture = models.ForeignKey(
+        Lecture, null=True, blank=True, on_delete=models.SET_NULL, related_name="notes",
+    )
+    title = models.CharField(max_length=150, blank=True)
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-pk"]
+        indexes = [models.Index(fields=["user", "subject", "updated_at"], name="note_user_subject_updated_idx")]
+
+    def __str__(self):
+        first_line = self.body.splitlines()[0] if self.body.splitlines() else ""
+        return self.title or first_line[:150]

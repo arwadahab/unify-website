@@ -1,6 +1,6 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}">{% endblock %}
 {% block content %}
 <section class="schedule-page">
   <div class="page-intro schedule-intro">
@@ -33,6 +33,8 @@
     </div>
   {% endif %}
   {% include 'planner/_lecture_dialogs.html' %}
+  {% include 'planner/_note_dialogs.html' %}
 </section>
 <script src="{% static 'planner/js/lecture_dialog.js' %}" defer></script>
+<script src="{% static 'planner/js/note_dialog.js' %}" defer></script>
 {% endblock %}

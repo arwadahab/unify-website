@@ -4,7 +4,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import Assessment, GPAStart, Lecture, Subject
+from .models import Assessment, GPAStart, Lecture, Note, Subject
 from .grades import GRADE_CHOICES, POINTS, points_for
 from .schedule_utils import find_conflicts
 from .terms import current_term, term_choices, term_sort_key
@@ -17,12 +17,38 @@ class SignUpForm(UserCreationForm):
         model = User
         fields = ("username", "email")
 
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("An account with this email address already exists.")
+        return email
+
     def save(self, commit=True):
         user = super().save(commit=False)
         user.email = self.cleaned_data["email"]
         if commit:
             user.save()
         return user
+
+
+class ProfileForm(forms.ModelForm):
+    email = forms.EmailField(required=True)
+
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name", "email")
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip()
+        existing = User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk)
+        if existing.exists():
+            raise forms.ValidationError("An account with this email address already exists.")
+        return email
+
+
+class DeleteAccountForm(forms.Form):
+    password = forms.CharField(widget=forms.PasswordInput, label="Password")
+    confirm = forms.BooleanField(required=True, label="I understand this permanently deletes my account")
 
 
 class SubjectForm(forms.ModelForm):
@@ -142,6 +168,12 @@ class GPASnapshotForm(forms.Form):
 
 
 class AssessmentForm(forms.ModelForm):
+    type = forms.ChoiceField(
+        choices=Assessment.Type.choices,
+        required=True,
+        initial=Assessment.Type.QUIZ,
+        widget=forms.RadioSelect,
+    )
     subject = SubjectChoiceField(
         queryset=Subject.objects.none(),
         error_messages={"invalid_choice": "Choose one of your subjects."},
@@ -152,6 +184,7 @@ class AssessmentForm(forms.ModelForm):
         required=False,
         min_value=0,
         max_value=100,
+        widget=forms.NumberInput(attrs={"min": "0", "max": "100", "step": "0.01", "placeholder": "0.00"}),
         error_messages={
             "min_value": "Enter a value between 0 and 100",
             "max_value": "Enter a value between 0 and 100",
@@ -214,3 +247,74 @@ class AssessmentForm(forms.ModelForm):
         self.fields["weight"].label = "Weight (%)"
         self.fields["short_note"].label = "Short note"
         self.fields["remind_before_minutes"].label = "Reminder"
+
+
+class NoteForm(forms.ModelForm):
+    subject = SubjectChoiceField(queryset=Subject.objects.none())
+    lecture = forms.ModelChoiceField(queryset=Lecture.objects.none(), required=False)
+
+    class Meta:
+        model = Note
+        fields = ("subject", "lecture", "title", "body")
+        widgets = {
+            "title": forms.TextInput(attrs={"maxlength": 150, "placeholder": "Optional title"}),
+            "body": forms.Textarea(attrs={"rows": 8, "placeholder": "Write your note..."}),
+        }
+
+    def __init__(self, *args, user=None, locked_subject=None, locked_lecture=None, **kwargs):
+        self.user = user
+        self.locked_subject = locked_subject
+        self.locked_lecture = locked_lecture
+        super().__init__(*args, **kwargs)
+        subjects = Subject.objects.filter(user=user).select_related("course")
+        if locked_subject is not None:
+            subjects = subjects.filter(pk=locked_subject.pk)
+            self.initial["subject"] = locked_subject
+            self.fields["subject"].widget = forms.HiddenInput()
+        self.fields["subject"].queryset = subjects
+
+        grouped_subjects = {}
+        for subject in subjects:
+            grouped_subjects.setdefault(subject.term, []).append(subject)
+        ordered_terms = sorted(
+            grouped_subjects,
+            key=lambda term: (0 if term == current_term() else 1, term_sort_key(term)),
+        )
+        self.fields["subject"].choices = [
+            ("", "Choose a subject"),
+            *[
+                (term, [(subject.pk, f"{subject.course.code} - {subject.course.name}")
+                        for subject in grouped_subjects[term]])
+                for term in ordered_terms
+            ],
+        ]
+
+        lectures = Lecture.objects.filter(subject__user=user).select_related("subject", "subject__course")
+        if locked_subject is not None:
+            lectures = lectures.filter(subject=locked_subject)
+        if locked_lecture is not None:
+            lectures = lectures.filter(pk=locked_lecture.pk)
+            self.initial["lecture"] = locked_lecture
+            self.fields["lecture"].widget = forms.HiddenInput()
+        elif self.instance.pk and self.instance.lecture_id:
+            self.initial["lecture"] = self.instance.lecture_id
+        self.fields["lecture"].queryset = lectures
+        self.fields["lecture"].choices = [
+            ("", "No specific lecture"),
+            *[(lecture.pk, f"{lecture.get_day_of_week_display()} {lecture.start_time:%H:%M} · {lecture.subject.course.code}")
+              for lecture in lectures.order_by("subject__term", "subject__course__name", "day_of_week", "start_time")],
+        ]
+        self.lecture_subject_map = {
+            str(lecture.pk): lecture.subject_id for lecture in lectures
+        }
+        self.fields["lecture"].widget.attrs["data-lecture-subject-map"] = json.dumps(self.lecture_subject_map)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        subject = cleaned_data.get("subject")
+        lecture = cleaned_data.get("lecture")
+        if lecture and subject and lecture.subject_id != subject.pk:
+            self.add_error("lecture", "Choose a lecture from the selected subject.")
+        if lecture and lecture.subject.user_id != self.user.pk:
+            self.add_error("lecture", "Choose one of your lectures.")
+        return cleaned_data

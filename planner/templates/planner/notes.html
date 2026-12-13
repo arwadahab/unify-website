@@ -1,1 +1,27 @@
-{% extends 'planner/base.html' %}{% load static %}{% block content %}<div class="page-intro"><div><h1>Notes</h1><p>Your study notes</p></div></div><section class="card placeholder-card"><h2>Notes</h2></section>{% endblock %}
+{% extends 'planner/base.html' %}{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}">{% endblock %}
+{% block content %}
+<section class="notes-page">
+  <header class="page-intro notes-page-heading"><div><h1>Notes</h1><p>Keep your subject and lecture notes together.</p></div><a class="subject-primary-button" href="{% url 'note_add' %}?next={{ safe_next|urlencode }}" data-note-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add note</a></header>
+  <form class="notes-filters card" method="get">
+    <label>Subject<select name="subject"><option value="">All subjects</option>{% for term, term_subjects in grouped_subjects %}<optgroup label="{{ term }}">{% for subject in term_subjects %}<option value="{{ subject.pk }}" {% if selected_subject == subject.pk|stringformat:'s' %}selected{% endif %}>{{ subject.course.code }} - {{ subject.course.name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+    <label>Lecture<select name="lecture" {% if not selected_subject %}disabled{% endif %}><option value="">All lectures</option>{% for lecture in lecture_options %}<option value="{{ lecture.pk }}" data-subject="{{ lecture.subject_id }}" {% if selected_lecture == lecture.pk|stringformat:'s' %}selected{% endif %}>{{ lecture.get_day_of_week_display }} · {{ lecture.start_time|time:'H:i' }}</option>{% endfor %}</select></label>
+    <label class="notes-search">Search<input type="search" name="q" value="{{ search_query }}" placeholder="Search title or note"></label>
+    <div class="notes-scope-toggle" role="group" aria-label="Note type">
+      <button type="submit" name="scope" value="all" class="{% if scope == 'all' %}active{% endif %}">All notes</button>
+      <button type="submit" name="scope" value="whole" class="{% if scope == 'whole' %}active{% endif %}">Whole subject only</button>
+      <button type="submit" name="scope" value="lecture" class="{% if scope == 'lecture' %}active{% endif %}">Lecture notes only</button>
+    </div>
+    <button class="subject-secondary-button notes-filter-submit" type="submit">Filter</button>
+  </form>
+  {% if note_cards %}<div class="notes-grid">{% for item in note_cards %}<article class="note-card card">
+    <header><div><h2>{{ item.display_title }}</h2><p>{{ item.note.subject.course.code }} · {{ item.note.subject.course.name }} · {{ item.note.subject.term }}</p></div>{% if item.lecture_badge %}<span class="badge gray">{{ item.lecture_badge }}</span>{% else %}<span class="badge yellow">Subject note</span>{% endif %}</header>
+    <div class="note-preview">{{ item.preview|linebreaks }}{% if item.note.body|length > 160 %}…{% endif %}</div>
+    <footer><time datetime="{{ item.note.updated_at|date:'c' }}">Updated {{ item.note.updated_at|date:'M j, Y, P' }}</time><div class="note-actions"><a class="subject-secondary-button" href="{% url 'note_edit' item.note.pk %}?next={{ safe_next|urlencode }}" data-note-dialog>Edit</a><form method="post" action="{% url 'note_delete' item.note.pk %}" data-delete-note-form>{% csrf_token %}<input type="hidden" name="next" value="{{ safe_next }}"><button class="subject-danger-button" type="button" data-delete-note>Delete</button></form></div></footer>
+  </article>{% endfor %}</div>
+  {% elif has_filters %}<section class="notes-empty card"><h2>No notes match your filters</h2><p>Try changing the subject, lecture, or search.</p></section>
+  {% else %}<section class="notes-empty card"><h2>No notes yet</h2><p>Add a note to a subject or lecture to see it here.</p><a class="subject-primary-button" href="{% url 'note_add' %}" data-note-dialog>Add note</a></section>{% endif %}
+</section>
+{% include 'planner/_note_dialogs.html' %}
+<script src="{% static 'planner/js/note_dialog.js' %}" defer></script>
+{% endblock %}

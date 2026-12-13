@@ -29,7 +29,7 @@ DEBUG = True
 ALLOWED_HOSTS = []
 
 # Update these settings at the start of every term.
-CURRENT_TERM = "fall 2027"
+CURRENT_TERM = "Fall 2027"
 SEMESTER_START = datetime.date(2026, 9, 20)
 SEMESTER_WEEKS = 17
 

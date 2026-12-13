@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from django import forms
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command, CommandError
@@ -15,15 +16,154 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from django.urls import reverse
 
-from .forms import AssessmentForm, LectureForm, SubjectForm
+from .forms import AssessmentForm, LectureForm, NoteForm, ProfileForm, SignUpForm, SubjectForm
 from .context_processors import sidebar_term
 from .grades import letter_for_percent
 from .catalog import build_catalog_payload
-from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, ProgramCourse, Subject, Task
+from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, ProgramCourse, Subject, Task
 from .assessment_utils import due_date_label, overdue_assessments, upcoming_assessments
 from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
 from .schedule_utils import DAY_ORDER, find_conflicts, group_by_day, today_lectures
 from .terms import current_term, term_choices, term_sort_key
+
+
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class SettingsTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="settings-user", email="me@example.com", password="test-pass-123")
+        self.other_user = get_user_model().objects.create_user(username="other-settings", email="other@example.com", password="test-pass-123")
+        self.settings_url = reverse("settings")
+
+    def make_subject(self, user, code="SET101"):
+        course = Course.objects.create(code=code, name=f"Course {code}", credits=3)
+        return Subject.objects.create(user=user, course=course, term="Fall 2027", letter_grade="A", grade_points=Decimal("4.00"))
+
+    def test_login_required_for_settings_password_export_and_delete(self):
+        for url in (self.settings_url, reverse("password_change"), reverse("export_my_data")):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertRedirects(response, f"{reverse('login')}?next={url}")
+        response = self.client.post(self.settings_url, {"form_action": "delete"})
+        self.assertRedirects(response, f"{reverse('login')}?next={self.settings_url}")
+        self.assertTrue(get_user_model().objects.filter(pk=self.user.pk).exists())
+
+    def test_profile_update_saves_name_and_email(self):
+        self.client.force_login(self.user)
+        response = self.client.post(self.settings_url, {
+            "form_action": "profile", "first_name": "Ada", "last_name": "Lovelace", "email": "ada@example.com",
+        })
+        self.assertRedirects(response, self.settings_url)
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.first_name, self.user.last_name, self.user.email), ("Ada", "Lovelace", "ada@example.com"))
+
+    def test_profile_email_duplicate_case_insensitive_and_own_email_allowed(self):
+        form = ProfileForm({"first_name": "", "last_name": "", "email": "OTHER@EXAMPLE.COM"}, instance=self.user)
+        self.assertFalse(form.is_valid())
+        own_form = ProfileForm({"first_name": "", "last_name": "", "email": "ME@EXAMPLE.COM"}, instance=self.user)
+        self.assertTrue(own_form.is_valid(), own_form.errors)
+
+    def test_signup_rejects_duplicate_email_case_insensitively(self):
+        form = SignUpForm({"username": "third", "email": "OTHER@EXAMPLE.COM", "password1": "StrongPass123!", "password2": "StrongPass123!"})
+        self.assertFalse(form.is_valid())
+        self.assertIn("email", form.errors)
+
+    def test_password_change_correct_and_wrong_old_password(self):
+        self.client.force_login(self.user)
+        bad = self.client.post(reverse("password_change"), {
+            "old_password": "wrong", "new_password1": "NewStrongPass123!", "new_password2": "NewStrongPass123!",
+        })
+        self.assertEqual(bad.status_code, 200)
+        self.assertTrue(self.user.check_password("test-pass-123"))
+        good = self.client.post(reverse("password_change"), {
+            "old_password": "test-pass-123", "new_password1": "NewStrongPass123!", "new_password2": "NewStrongPass123!",
+        })
+        self.assertRedirects(good, reverse("password_change_done"))
+        self.assertTrue(self.client.session.get("_auth_user_id"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NewStrongPass123!"))
+
+    def test_export_is_attachment_and_contains_only_own_data_without_password(self):
+        self.client.force_login(self.user)
+        own_subject = self.make_subject(self.user)
+        self.make_subject(self.other_user, "OTH101")
+        own_lecture = Lecture.objects.create(subject=own_subject, day_of_week="mon", start_time=time(9), end_time=time(10))
+        Lecture.objects.create(subject=Subject.objects.get(user=self.other_user), day_of_week="tue", start_time=time(9), end_time=time(10))
+        own_assessment = Assessment.objects.create(subject=own_subject, title="My assessment", type="quiz", due_at=timezone.now() + timedelta(days=1))
+        Assessment.objects.create(subject=Subject.objects.get(user=self.other_user), title="Other assessment", type="quiz", due_at=timezone.now())
+        Task.objects.create(user=self.user, title="My task")
+        Task.objects.create(user=self.other_user, title="Other task")
+        GPAStart.objects.create(user=self.user, credits=12, gpa=Decimal("3.50"))
+        GPASnapshot.objects.create(user=self.user, label="My snapshot", gpa=Decimal("3.50"), total_credits=12, quality_points=42)
+        Note.objects.create(user=self.user, subject=own_subject, lecture=own_lecture, title="My note", body="Private note")
+        response = self.client.get(reverse("export_my_data"))
+        data = json.loads(response.content)
+        self.assertEqual(response["Content-Type"], "application/json; charset=utf-8")
+        self.assertIn("attachment; filename=\"unify-export-settings-user.json\"", response["Content-Disposition"])
+        self.assertEqual(data["profile"]["username"], self.user.username)
+        self.assertNotIn("password", data["profile"])
+        self.assertEqual([entry["course_code"] for entry in data["subjects"]], [own_subject.course.code])
+        self.assertEqual([entry["title"] for entry in data["tasks"]], ["My task"])
+        self.assertEqual([entry["title"] for entry in data["assessments"]], [own_assessment.title])
+        self.assertEqual(len(data["lectures"]), 1)
+        self.assertEqual(data["gpa_start"]["gpa"], "3.50")
+        self.assertEqual(len(data["gpa_snapshots"]), 1)
+        self.assertEqual(data["notes"][0]["body"], "Private note")
+        self.assertNotIn("other-settings", response.content.decode())
+        self.assertNotIn(self.user.password, response.content.decode())
+
+    def test_overview_counts_are_own_user_scoped(self):
+        own_subject = self.make_subject(self.user)
+        other_subject = self.make_subject(self.other_user, "OTH102")
+        Lecture.objects.create(subject=own_subject, day_of_week="mon", start_time=time(9), end_time=time(10))
+        Lecture.objects.create(subject=other_subject, day_of_week="tue", start_time=time(9), end_time=time(10))
+        Assessment.objects.create(subject=own_subject, title="Pending", type="quiz", due_at=timezone.now() + timedelta(days=1))
+        done = Assessment.objects.create(subject=own_subject, title="Done", type="assignment", due_at=timezone.now() + timedelta(days=2), status=Assessment.Status.DONE)
+        Assessment.objects.create(subject=other_subject, title="Private", type="quiz", due_at=timezone.now())
+        Task.objects.create(user=self.user, title="Task")
+        Task.objects.create(user=self.other_user, title="Other task")
+        Note.objects.create(user=self.user, subject=own_subject, body="Own note")
+        Note.objects.create(user=self.other_user, subject=other_subject, body="Other note")
+        self.client.force_login(self.user)
+        response = self.client.get(self.settings_url)
+        counts = response.context["account_counts"]
+        self.assertEqual((counts["subjects"], counts["lectures"], counts["assessments_pending"], counts["assessments_done"], counts["tasks"], counts["notes"]), (1, 1, 1, 1, 1, 1))
+        self.assertEqual(done.status, Assessment.Status.DONE)
+
+    def test_delete_wrong_password_and_get_do_not_delete(self):
+        self.client.force_login(self.user)
+        self.make_subject(self.user)
+        response = self.client.get(self.settings_url)
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post(self.settings_url, {"form_action": "delete", "password": "wrong", "confirm": "on"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "password you entered is incorrect")
+        self.assertTrue(get_user_model().objects.filter(pk=self.user.pk).exists())
+
+    def test_delete_confirmed_account_removes_own_data_and_keeps_other_user(self):
+        self.client.force_login(self.user)
+        own_subject = self.make_subject(self.user)
+        self.make_subject(self.other_user, "OTH103")
+        Task.objects.create(user=self.user, title="Delete me")
+        Task.objects.create(user=self.other_user, title="Keep me")
+        Note.objects.create(user=self.user, subject=own_subject, body="Delete note")
+        response = self.client.post(self.settings_url, {"form_action": "delete", "password": "test-pass-123", "confirm": "on"})
+        self.assertRedirects(response, reverse("login"))
+        self.assertFalse(get_user_model().objects.filter(pk=self.user.pk).exists())
+        self.assertTrue(get_user_model().objects.filter(pk=self.other_user.pk).exists())
+        self.assertFalse(Task.objects.filter(user_id=self.user.pk).exists())
+        self.assertTrue(Task.objects.filter(user=self.other_user, title="Keep me").exists())
+        self.assertFalse(Subject.objects.filter(user_id=self.user.pk).exists())
+
+    def test_staff_and_superuser_deletion_is_blocked(self):
+        for elevated_user in (
+            get_user_model().objects.create_user(username="staff-user", password="test-pass-123", is_staff=True),
+            get_user_model().objects.create_superuser(username="root-user", email="root@example.com", password="test-pass-123"),
+        ):
+            with self.subTest(user=elevated_user.username):
+                self.client.force_login(elevated_user)
+                response = self.client.post(self.settings_url, {"form_action": "delete", "password": "test-pass-123", "confirm": "on"})
+                self.assertContains(response, "cannot be deleted from this page")
+                self.assertTrue(get_user_model().objects.filter(pk=elevated_user.pk).exists())
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
@@ -955,6 +1095,47 @@ class AssessmentTests(TestCase):
         data.update(kwargs)
         return data
 
+    def test_type_field_renders_two_radio_choices_and_defaults_to_quiz(self):
+        form = AssessmentForm(user=self.user)
+        self.assertIsInstance(form.fields["type"].widget, forms.RadioSelect)
+        self.assertEqual(list(form.fields["type"].choices), list(Assessment.Type.choices))
+        self.assertEqual(form["type"].value(), Assessment.Type.QUIZ)
+
+        response = self.client.get(reverse("assessment_add"), HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(response.content.decode().count('type="radio" name="type"'), 2)
+        self.assertRegex(response.content.decode(), r'<input type="radio" name="type" value="quiz"[^>]*checked')
+        self.assertNotContains(response, "Select an option")
+
+    def test_missing_type_is_rejected_assignment_saves_and_edit_preselects(self):
+        missing_type = self.payload()
+        missing_type.pop("type")
+        invalid = self.client.post(reverse("assessment_add"), missing_type)
+        self.assertEqual(invalid.status_code, 200)
+        self.assertContains(invalid, "This field is required.")
+        self.assertEqual(Assessment.objects.count(), 0)
+
+        saved = self.client.post(reverse("assessment_add"), self.payload(type=Assessment.Type.ASSIGNMENT))
+        self.assertRedirects(saved, reverse("assessments"))
+        item = Assessment.objects.get(subject=self.subject)
+        self.assertEqual(item.type, Assessment.Type.ASSIGNMENT)
+
+        edit = self.client.get(reverse("assessment_edit", args=[item.pk]), HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertRegex(edit.content.decode(), r'<input type="radio" name="type" value="assignment"[^>]*checked')
+
+    def test_ajax_assessment_post_returns_success_json_or_422_partial(self):
+        url = reverse("assessment_add")
+        headers = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+        invalid_data = self.payload(title="")
+        invalid_data.pop("type")
+        invalid = self.client.post(url, invalid_data, **headers)
+        self.assertEqual(invalid.status_code, 422)
+        self.assertContains(invalid, 'data-ajax-assessment-form', status_code=422)
+
+        valid = self.client.post(url, self.payload(type=Assessment.Type.ASSIGNMENT), **headers)
+        self.assertEqual(valid.status_code, 200)
+        self.assertJSONEqual(valid.content, {"ok": True})
+        self.assertEqual(Assessment.objects.get().type, Assessment.Type.ASSIGNMENT)
+
     def test_weight_and_short_note_validators(self):
         form = AssessmentForm(data=self.payload(weight="100.01"), user=self.user)
         self.assertFalse(form.is_valid())
@@ -1067,3 +1248,326 @@ class AssessmentTests(TestCase):
         self.assertContains(response, "Review the diagrams")
         self.assertNotContains(response, "Completed cells")
         self.assertContains(response, "Add deadline")
+
+
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], CURRENT_TERM="Fall 2026")
+class DashboardTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(username="dashboard-owner", password="test-pass-123")
+        self.other_user = user_model.objects.create_user(username="dashboard-other", password="test-pass-123")
+        self.course = Course.objects.create(code="DASH101", name="Dashboard Science", credits=3)
+        self.subject = Subject.objects.create(
+            user=self.user, course=self.course, term="Fall 2026", letter_grade="A",
+        )
+        self.client.force_login(self.user)
+        self.url = reverse("dashboard")
+        self.today = date(2026, 12, 14)  # Monday
+        self.now = timezone.make_aware(datetime(2026, 12, 14, 9, 0))
+
+    def _get_dashboard(self):
+        with patch("planner.schedule_utils.timezone.localdate", return_value=self.today), \
+             patch("planner.dashboard_utils.timezone.now", return_value=self.now):
+            return self.client.get(self.url)
+
+    def test_login_required(self):
+        self.client.logout()
+        self.assertRedirects(self.client.get(self.url), f"{reverse('login')}?next={self.url}")
+
+    def test_lectures_are_for_today_and_owned_current_term_subjects(self):
+        Lecture.objects.create(subject=self.subject, day_of_week="mon", start_time=time(10), end_time=time(11), room="A12")
+        old_term = Subject.objects.create(
+            user=self.user, course=Course.objects.create(code="OLD1", name="Old term", credits=3), term="Spring 2026",
+        )
+        Lecture.objects.create(subject=old_term, day_of_week="mon", start_time=time(8), end_time=time(9))
+        other_subject = Subject.objects.create(
+            user=self.other_user, course=Course.objects.create(code="PRIV1", name="Private subject", credits=3), term="Fall 2026",
+        )
+        Lecture.objects.create(subject=other_subject, day_of_week="mon", start_time=time(12), end_time=time(13))
+
+        response = self._get_dashboard()
+
+        self.assertContains(response, "Dashboard Science")
+        self.assertContains(response, "10:00 AM")
+        self.assertContains(response, "A12")
+        self.assertNotContains(response, "Old term")
+        self.assertNotContains(response, "Private subject")
+
+    def test_gpa_matches_all_mode_including_starting_point_and_empty_state(self):
+        GPAStart.objects.create(user=self.user, credits=Decimal("10.0"), gpa=Decimal("2.00"))
+        gpa_page = self.client.get(reverse("gpa"), {"mode": "all"})
+        dashboard = self._get_dashboard()
+        self.assertEqual(dashboard.context["gpa_card"]["gpa"], gpa_page.context["gpa_display"])
+        self.assertEqual(dashboard.context["gpa_card"]["credits"], Decimal("13"))
+
+        self.subject.letter_grade = ""
+        self.subject.save(update_fields=["letter_grade"])
+        GPAStart.objects.filter(user=self.user).delete()
+        empty = self._get_dashboard()
+        self.assertContains(empty, "Add grades to see your GPA.")
+        self.assertEqual(empty.context["gpa_card"]["gpa"], "—")
+
+    def test_deadlines_show_pending_future_items_sorted_and_overdue_badge(self):
+        def add_assessment(owner, title, due, status=Assessment.Status.PENDING):
+            subject = self.subject if owner == self.user else Subject.objects.create(
+                user=owner, course=Course.objects.create(code="OTHER2", name="Other class", credits=3), term="Fall 2026",
+            )
+            return Assessment.objects.create(subject=subject, title=title, type=Assessment.Type.QUIZ, due_at=due, status=status)
+
+        add_assessment(self.user, "Later deadline", self.now + timedelta(days=2))
+        add_assessment(self.user, "Soon deadline", self.now + timedelta(days=1))
+        add_assessment(self.user, "Overdue item", self.now - timedelta(days=1))
+        add_assessment(self.user, "Completed item", self.now + timedelta(days=3), Assessment.Status.DONE)
+        add_assessment(self.other_user, "Private deadline", self.now + timedelta(hours=1))
+
+        response = self._get_dashboard()
+
+        self.assertLess(response.content.index(b"Soon deadline"), response.content.index(b"Later deadline"))
+        self.assertContains(response, "1 overdue")
+        self.assertNotContains(response, "Overdue item")
+        self.assertNotContains(response, "Completed item")
+        self.assertNotContains(response, "Private deadline")
+
+    def test_new_lecture_assessment_and_grade_changes_are_live(self):
+        first = self._get_dashboard()
+        self.assertContains(first, "No lectures today.")
+        self.assertContains(first, "No upcoming deadlines.")
+        Lecture.objects.create(subject=self.subject, day_of_week="mon", start_time=time(11), end_time=time(12), room="B4")
+        Assessment.objects.create(
+            subject=self.subject, title="Fresh assessment", type=Assessment.Type.ASSIGNMENT,
+            due_at=self.now + timedelta(days=1),
+        )
+        second = self._get_dashboard()
+        self.assertContains(second, "B4")
+        self.assertContains(second, "Fresh assessment")
+        old_gpa = second.context["gpa_card"]["gpa"]
+        self.subject.letter_grade = "F"
+        self.subject.save(update_fields=["letter_grade"])
+        third = self._get_dashboard()
+        self.assertNotEqual(third.context["gpa_card"]["gpa"], old_gpa)
+
+    def test_deadline_details_and_dashboard_refresh_after_edit_toggle_and_delete(self):
+        item = Assessment.objects.create(
+            subject=self.subject, title="Due dashboard details", type=Assessment.Type.QUIZ,
+            due_at=self.now + timedelta(days=1), weight=Decimal("1.25"), short_note="Bring lab notes",
+        )
+        response = self._get_dashboard()
+        self.assertContains(response, "DASH101 · Dashboard Science")
+        self.assertContains(response, "Quiz")
+        due_local = timezone.localtime(item.due_at)
+        hour = due_local.hour % 12 or 12
+        expected_due_label = f"{due_local.strftime('%A, %B')} {due_local.day} · {hour}:{due_local.minute:02d} {'AM' if due_local.hour < 12 else 'PM'}"
+        self.assertContains(response, expected_due_label)
+        self.assertContains(response, "1.25%")
+        self.assertContains(response, "Bring lab notes")
+        self.assertContains(response, "Due soon")
+
+        edit_url = reverse("assessment_edit", args=[item.pk])
+        edit_response = self.client.post(edit_url, {
+            "subject": self.subject.pk, "title": "Edited dashboard deadline",
+            "type": Assessment.Type.ASSIGNMENT, "due_at": "2026-12-16T14:45",
+            "weight": "2.5", "short_note": "Updated note", "remind_before_minutes": "",
+        })
+        self.assertEqual(edit_response.status_code, 302)
+        edited = self._get_dashboard()
+        self.assertContains(edited, "Edited dashboard deadline")
+        self.assertContains(edited, "Assignment")
+        self.assertContains(edited, "Updated note")
+        self.assertNotContains(edited, "Due dashboard details")
+
+        self.client.post(reverse("assessment_toggle", args=[item.pk]))
+        done = self._get_dashboard()
+        self.assertNotContains(done, "Edited dashboard deadline")
+        self.client.post(reverse("assessment_toggle", args=[item.pk]))
+        pending_again = self._get_dashboard()
+        self.assertContains(pending_again, "Edited dashboard deadline")
+        self.client.post(reverse("assessment_delete", args=[item.pk]))
+        deleted = self._get_dashboard()
+        self.assertNotContains(deleted, "Edited dashboard deadline")
+        self.assertContains(deleted, "No upcoming deadlines.")
+
+    def test_other_users_data_never_appears(self):
+        private_subject = Subject.objects.create(
+            user=self.other_user, course=Course.objects.create(code="SECRET", name="Secret course", credits=9), term="Fall 2026",
+        )
+        Task.objects.create(user=self.other_user, title="Secret task")
+        Assessment.objects.create(
+            subject=private_subject, title="Secret deadline", type=Assessment.Type.QUIZ,
+            due_at=self.now + timedelta(days=1),
+        )
+
+        response = self._get_dashboard()
+
+        self.assertNotContains(response, "Secret course")
+        self.assertNotContains(response, "Secret task")
+        self.assertNotContains(response, "Secret deadline")
+
+
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], CURRENT_TERM="Fall 2026")
+class NoteTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(username="note-owner", password="test-pass-123")
+        self.other_user = user_model.objects.create_user(username="note-other", password="test-pass-123")
+        self.subject = Subject.objects.create(
+            user=self.user, course=Course.objects.create(code="NOTE101", name="Note Science", credits=3), term="Fall 2026",
+        )
+        self.other_subject = Subject.objects.create(
+            user=self.user, course=Course.objects.create(code="NOTE201", name="Other Subject", credits=4), term="Spring 2027",
+        )
+        self.foreign_subject = Subject.objects.create(
+            user=self.other_user, course=Course.objects.create(code="PRIVNOTE", name="Private Subject", credits=3), term="Fall 2026",
+        )
+        self.lecture = Lecture.objects.create(
+            subject=self.subject, day_of_week="mon", start_time=time(9), end_time=time(10), room="N1",
+        )
+        self.other_lecture = Lecture.objects.create(
+            subject=self.other_subject, day_of_week="tue", start_time=time(11), end_time=time(12), room="N2",
+        )
+        self.foreign_lecture = Lecture.objects.create(
+            subject=self.foreign_subject, day_of_week="wed", start_time=time(13), end_time=time(14), room="N3",
+        )
+        self.client.force_login(self.user)
+
+    def payload(self, **kwargs):
+        data = {"subject": self.subject.pk, "lecture": "", "title": "Study outline", "body": "First line\nSecond line"}
+        data.update(kwargs)
+        return data
+
+    def make_note(self, **kwargs):
+        values = {"user": self.user, "subject": self.subject, "body": "Private note body"}
+        values.update(kwargs)
+        return Note.objects.create(**values)
+
+    def note_ids(self, response):
+        return [card["note"].pk for card in response.context["note_cards"]]
+
+    def test_login_required_on_every_note_url(self):
+        note = self.make_note()
+        urls = [
+            ("GET", reverse("notes")),
+            ("GET", reverse("note_add")),
+            ("GET", reverse("note_edit", args=[note.pk])),
+            ("POST", reverse("note_delete", args=[note.pk])),
+        ]
+        self.client.logout()
+        for method, url in urls:
+            with self.subTest(method=method, url=url):
+                response = getattr(self.client, method.lower())(url)
+                self.assertEqual(response.status_code, 302)
+                self.assertIn(reverse("login"), response.url)
+
+    def test_create_subject_and_lecture_notes_and_reject_invalid_ownership(self):
+        standalone = self.client.post(reverse("note_add"), self.payload())
+        self.assertRedirects(standalone, reverse("notes"))
+        lecture_note = self.client.post(reverse("note_add"), self.payload(lecture=self.lecture.pk, title="Lecture notes"))
+        self.assertRedirects(lecture_note, reverse("notes"))
+        self.assertEqual(Note.objects.filter(user=self.user).count(), 2)
+        self.assertEqual(Note.objects.get(title="Lecture notes").lecture, self.lecture)
+
+        mismatch = self.client.post(reverse("note_add"), self.payload(lecture=self.other_lecture.pk))
+        foreign_subject = self.client.post(reverse("note_add"), self.payload(subject=self.foreign_subject.pk))
+        foreign_lecture = self.client.post(reverse("note_add"), self.payload(lecture=self.foreign_lecture.pk))
+        self.assertEqual([mismatch.status_code, foreign_subject.status_code, foreign_lecture.status_code], [200, 200, 200])
+        self.assertEqual(Note.objects.filter(user=self.user).count(), 2)
+
+    def test_form_preselects_and_locks_subject_and_lecture_from_query(self):
+        url = f"{reverse('note_add')}?subject={self.subject.pk}&lecture={self.lecture.pk}"
+        response = self.client.get(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertContains(response, "NOTE101 - Note Science")
+        self.assertContains(response, "Monday · 09:00")
+        form = NoteForm(user=self.user)
+        self.assertEqual(form.lecture_subject_map[str(self.lecture.pk)], self.subject.pk)
+        self.assertNotIn(str(self.foreign_lecture.pk), form.lecture_subject_map)
+        mismatch_url = f"{reverse('note_add')}?subject={self.subject.pk}&lecture={self.other_lecture.pk}"
+        self.assertEqual(self.client.get(mismatch_url).status_code, 404)
+
+    def test_list_filters_combine_and_only_show_the_users_notes(self):
+        subject_note = self.make_note(title="Subject study", body="Searchable zebra text")
+        lecture_note = self.make_note(title="Lecture study", body="Lecture search term", lecture=self.lecture)
+        other_lecture_note = self.make_note(
+            title="Second lecture", subject=self.other_subject, body="Different subject", lecture=self.other_lecture,
+        )
+        Note.objects.create(user=self.other_user, subject=self.foreign_subject, title="Secret zebra", body="Secret searchable zebra")
+
+        all_notes = self.client.get(reverse("notes"))
+        self.assertEqual(set(self.note_ids(all_notes)), {subject_note.pk, lecture_note.pk, other_lecture_note.pk})
+        subject_filter = self.client.get(reverse("notes"), {"subject": self.subject.pk})
+        self.assertEqual(set(self.note_ids(subject_filter)), {subject_note.pk, lecture_note.pk})
+        combined = self.client.get(reverse("notes"), {
+            "subject": self.subject.pk, "lecture": self.lecture.pk, "q": "lecture", "scope": "lecture",
+        })
+        self.assertEqual(self.note_ids(combined), [lecture_note.pk])
+        whole_only = self.client.get(reverse("notes"), {"subject": self.subject.pk, "scope": "whole"})
+        self.assertEqual(self.note_ids(whole_only), [subject_note.pk])
+        lecture_only = self.client.get(reverse("notes"), {"subject": self.subject.pk, "scope": "lecture"})
+        self.assertEqual(self.note_ids(lecture_only), [lecture_note.pk])
+        searched = self.client.get(reverse("notes"), {"q": "secret zebra"})
+        self.assertEqual(self.note_ids(searched), [])
+        self.assertNotContains(all_notes, "Secret zebra")
+
+    def test_edit_updates_body_timestamp_and_external_next_is_rejected(self):
+        note = self.make_note(title="Old title", body="Old body")
+        previous = note.updated_at
+        changed_at = previous + timedelta(hours=1)
+        with patch("django.db.models.fields.timezone.now", return_value=changed_at):
+            response = self.client.post(reverse("note_edit", args=[note.pk]), self.payload(
+                title="New title", body="Updated body", next="https://example.com/",
+            ))
+        self.assertRedirects(response, reverse("notes"))
+        note.refresh_from_db()
+        self.assertEqual(note.body, "Updated body")
+        self.assertGreater(note.updated_at, previous)
+
+    def test_delete_requires_post_and_removes_only_the_owned_note(self):
+        own_note = self.make_note(title="Mine")
+        foreign_note = Note.objects.create(user=self.other_user, subject=self.foreign_subject, title="Theirs", body="Keep")
+        self.assertEqual(self.client.get(reverse("note_delete", args=[own_note.pk])).status_code, 405)
+        response = self.client.post(reverse("note_delete", args=[own_note.pk]))
+        self.assertRedirects(response, reverse("notes"))
+        self.assertFalse(Note.objects.filter(pk=own_note.pk).exists())
+        self.assertTrue(Note.objects.filter(pk=foreign_note.pk).exists())
+        self.assertEqual(self.client.get(reverse("note_edit", args=[foreign_note.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("note_delete", args=[foreign_note.pk])).status_code, 404)
+
+    def test_ajax_create_errors_and_success_and_note_persists_on_a_new_request(self):
+        url = reverse("note_add")
+        headers = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+        invalid = self.client.post(url, self.payload(body=""), **headers)
+        self.assertEqual(invalid.status_code, 422)
+        self.assertContains(invalid, "This field is required.", status_code=422)
+        valid = self.client.post(url, self.payload(title="Persisted"), **headers)
+        self.assertEqual(valid.status_code, 200)
+        self.assertJSONEqual(valid.content, {"ok": True})
+        persisted = Note.objects.get(title="Persisted")
+        page_response = self.client.get(reverse("notes"))
+        self.assertIn(persisted.pk, self.note_ids(page_response))
+
+    def test_lecture_deletion_keeps_note_and_subject_deletion_removes_notes(self):
+        lecture_note = self.make_note(lecture=self.lecture)
+        self.client.post(reverse("lecture_delete", args=[self.lecture.pk]))
+        lecture_note.refresh_from_db()
+        self.assertIsNone(lecture_note.lecture)
+
+        subject_note = self.make_note(subject=self.other_subject, title="Remove with subject")
+        detail = self.client.get(reverse("subject_detail", args=[self.other_subject.pk]))
+        self.assertContains(detail, "This will also delete 1 notes")
+        self.client.post(reverse("subject_delete", args=[self.other_subject.pk]))
+        self.assertFalse(Note.objects.filter(pk=subject_note.pk).exists())
+
+    def test_subject_detail_schedule_counts_and_dashboard_recent_notes_are_scoped(self):
+        own_a = self.make_note(title="First note", lecture=self.lecture)
+        own_b = self.make_note(title="Second note", lecture=self.lecture)
+        Note.objects.create(user=self.other_user, subject=self.foreign_subject, title="Private dashboard note", body="Do not show")
+
+        detail = self.client.get(reverse("subject_detail", args=[self.subject.pk]))
+        schedule = self.client.get(reverse("schedule"))
+        dashboard = self.client.get(reverse("dashboard"))
+        self.assertContains(detail, "First note")
+        self.assertContains(detail, "View all (2)")
+        self.assertContains(detail, 'aria-label="2 notes"')
+        self.assertNotContains(detail, "Private dashboard note")
+        self.assertContains(schedule, 'aria-label="2 notes"')
+        self.assertContains(dashboard, "First note")
+        self.assertNotContains(dashboard, "Private dashboard note")
+        self.assertEqual(set(self.note_ids(self.client.get(reverse("notes")))), {own_a.pk, own_b.pk})

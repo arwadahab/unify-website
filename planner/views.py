@@ -3,26 +3,30 @@ import re
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.contrib import messages
-from django.contrib.auth import login
+from django.conf import settings as django_settings
+from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
-from django.db.models import Q
-from django.http import Http404, HttpResponseBadRequest, JsonResponse
+from django.db import connection, transaction
+from django.db.models import Count, Q
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode, url_has_allowed_host_and_scheme
+from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from .forms import AssessmentForm, GPAStartForm, GPASnapshotForm, LectureForm, SignUpForm, SubjectForm
+from .forms import AssessmentForm, DeleteAccountForm, GPAStartForm, GPASnapshotForm, LectureForm, NoteForm, ProfileForm, SignUpForm, SubjectForm
 from .grades import GRADE_CHOICES, POINTS, counts_in_gpa, points_for
 from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
-from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Subject, Task
+from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, Subject, Task
 from .assessment_utils import upcoming_assessments
 from .catalog import build_catalog_payload
 from .schedule_utils import DAY_LABELS, DAY_ORDER, WEEKDAY_TO_DAY, group_by_day, lectures_for_term
 from .terms import current_term, term_choices, term_sort_key
+from .dashboard_utils import build_dashboard_context
+from .export_utils import build_user_export
 
 NAV_ITEMS = [
     ("dashboard", "Dashboard", "fa-house", "dashboard"),
@@ -39,21 +43,235 @@ PAGE_DETAILS = {
     "schedule": ("Schedule", "Your weekly class schedule"),
     "assignments": ("Quizzes & Assignments", "Track your coursework"),
     "gpa": ("GPA Calculator", "Monitor your academic progress"),
-    "notes": ("Notes", "Your study notes"),
-    "settings": ("Settings", "Manage your preferences"),
 }
 
 
 @login_required
 def dashboard(request):
-    tasks = Task.objects.filter(user=request.user, is_done=False).order_by("due_at", "id")[:3]
-    return render(request, "planner/dashboard.html", {"pending_tasks": tasks, "active_page": "dashboard", "page_title": "Dashboard", "page_subtitle": "Fall 2026", "nav_items": NAV_ITEMS})
+    context = build_dashboard_context(request.user)
+    context.update({"active_page": "dashboard", "page_title": "Dashboard", "page_subtitle": current_term(), "nav_items": NAV_ITEMS})
+    return render(request, "planner/dashboard.html", context)
 
 
 @login_required
 def page(request, page_name):
     title, subtitle = PAGE_DETAILS[page_name]
     return render(request, f"planner/{page_name}.html", {"active_page": page_name, "page_title": title, "page_subtitle": subtitle, "nav_items": NAV_ITEMS})
+
+
+def _account_counts(user):
+    subject_ids = Subject.objects.filter(user=user).values("pk")
+    note_table_exists = Note._meta.db_table in connection.introspection.table_names()
+    return {
+        "subjects": Subject.objects.filter(user=user).count(),
+        "lectures": Lecture.objects.filter(subject__user=user).count(),
+        "assessments_pending": Assessment.objects.filter(subject__user=user, status=Assessment.Status.PENDING).count(),
+        "assessments_done": Assessment.objects.filter(subject__user=user, status=Assessment.Status.DONE).count(),
+        "tasks": Task.objects.filter(user=user).count(),
+        "notes": Note.objects.filter(user=user, subject_id__in=subject_ids).count() if note_table_exists else 0,
+        "gpa_snapshots": GPASnapshot.objects.filter(user=user).count(),
+        "gpa_start": GPAStart.objects.filter(user=user).count(),
+    }
+
+
+@login_required
+def settings_page(request):
+    profile_form = ProfileForm(request.POST or None, instance=request.user) if request.method == "POST" and request.POST.get("form_action") == "profile" else ProfileForm(instance=request.user)
+    delete_form = DeleteAccountForm()
+    deletion_error = ""
+
+    if request.method == "POST":
+        action = request.POST.get("form_action")
+        if action == "profile":
+            profile_form = ProfileForm(request.POST, instance=request.user)
+            if profile_form.is_valid():
+                profile_form.save()
+                messages.success(request, "Your profile has been updated.")
+                return redirect("settings")
+        elif action == "delete":
+            delete_form = DeleteAccountForm(request.POST)
+            if request.user.is_staff or request.user.is_superuser:
+                deletion_error = "Staff and administrator accounts cannot be deleted from this page."
+            elif delete_form.is_valid():
+                if request.user.check_password(delete_form.cleaned_data["password"]):
+                    request.user.delete()
+                    logout(request)
+                    messages.success(request, "Your account has been deleted.")
+                    return redirect("login")
+                deletion_error = "The password you entered is incorrect. Your account was not deleted."
+
+    context = {
+        "active_page": "settings",
+        "page_title": "Settings",
+        "page_subtitle": "Manage your account",
+        "nav_items": NAV_ITEMS,
+        "profile_form": profile_form,
+        "delete_form": delete_form,
+        "deletion_error": deletion_error,
+        "account_counts": _account_counts(request.user),
+        "current_term_name": current_term(),
+        "semester_start": django_settings.SEMESTER_START,
+        "semester_weeks": django_settings.SEMESTER_WEEKS,
+        "deletion_blocked": request.user.is_staff or request.user.is_superuser,
+    }
+    return render(request, "planner/settings.html", context)
+
+
+@login_required
+def export_my_data(request):
+    filename = slugify(request.user.username) or "user"
+    response = HttpResponse(json.dumps(build_user_export(request.user), ensure_ascii=False, indent=2), content_type="application/json; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="unify-export-{filename}.json"'
+    return response
+
+
+@login_required
+def notes_list(request):
+    subjects = list(Subject.objects.filter(user=request.user).select_related("course").order_by("term", "course__name"))
+    selected_subject = request.GET.get("subject", "")
+    subject_ids = {str(subject.pk) for subject in subjects}
+    if selected_subject not in subject_ids:
+        selected_subject = ""
+
+    lectures = Lecture.objects.filter(subject__user=request.user, subject_id=selected_subject).select_related(
+        "subject", "subject__course",
+    ).order_by("day_of_week", "start_time") if selected_subject else Lecture.objects.none()
+    selected_lecture = request.GET.get("lecture", "")
+    lecture_ids = {str(lecture.pk) for lecture in lectures}
+    if not selected_subject or selected_lecture not in lecture_ids:
+        selected_lecture = ""
+
+    scope = request.GET.get("scope", "all")
+    if scope not in {"all", "whole", "lecture"}:
+        scope = "all"
+    search_query = request.GET.get("q", "").strip()
+    notes = Note.objects.filter(user=request.user).select_related(
+        "subject", "subject__course", "lecture",
+    )
+    if selected_subject:
+        notes = notes.filter(subject_id=selected_subject)
+    if selected_lecture:
+        notes = notes.filter(lecture_id=selected_lecture)
+    if scope == "whole":
+        notes = notes.filter(lecture__isnull=True)
+    elif scope == "lecture":
+        notes = notes.filter(lecture__isnull=False)
+    if search_query:
+        notes = notes.filter(Q(title__icontains=search_query) | Q(body__icontains=search_query))
+
+    note_cards = []
+    for note in notes:
+        lecture_badge = ""
+        if note.lecture_id:
+            lecture_badge = f"{note.lecture.get_day_of_week_display()} · {note.lecture.start_time:%H:%M}"
+        first_line = next((line.strip() for line in note.body.splitlines() if line.strip()), "Untitled note")
+        note_cards.append({
+            "note": note,
+            "display_title": note.title or first_line[:150],
+            "preview": note.body[:160],
+            "lecture_badge": lecture_badge,
+        })
+
+    grouped_subjects = {}
+    for subject in subjects:
+        grouped_subjects.setdefault(subject.term, []).append(subject)
+    terms = sorted(grouped_subjects, key=lambda term: (term != current_term(), term_sort_key(term)))
+    filter_query = request.GET.urlencode()
+    return render(request, "planner/notes.html", {
+        "note_cards": note_cards,
+        "subjects": subjects,
+        "grouped_subjects": [(term, grouped_subjects[term]) for term in terms],
+        "lecture_options": lectures,
+        "selected_subject": selected_subject,
+        "selected_lecture": selected_lecture,
+        "scope": scope,
+        "search_query": search_query,
+        "has_filters": bool(selected_subject or selected_lecture or search_query or scope != "all"),
+        "filter_query": filter_query,
+        "safe_next": request.get_full_path(),
+        "active_page": "notes",
+        "page_title": "Notes",
+        "page_subtitle": "Your study notes",
+        "nav_items": NAV_ITEMS,
+    })
+
+
+def _note_locks(request):
+    subject_id = request.GET.get("subject")
+    lecture_id = request.GET.get("lecture")
+    locked_subject = get_object_or_404(Subject, pk=subject_id, user=request.user) if subject_id else None
+    locked_lecture = None
+    if lecture_id:
+        locked_lecture = get_object_or_404(
+            Lecture.objects.select_related("subject", "subject__course"),
+            pk=lecture_id, subject__user=request.user,
+        )
+        if locked_subject and locked_lecture.subject_id != locked_subject.pk:
+            raise Http404
+        locked_subject = locked_lecture.subject
+    return locked_subject, locked_lecture
+
+
+def _note_form_response(request, form, *, next_url, locked_subject=None, locked_lecture=None, status=200):
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    return render(request, "planner/_note_form.html" if is_ajax else "planner/note_form.html", {
+        "form": form,
+        "drawer": is_ajax,
+        "form_action": request.get_full_path(),
+        "next_url": next_url,
+        "locked_subject": locked_subject,
+        "locked_lecture": locked_lecture,
+        "page_title": "Edit note" if form.instance.pk else "Add note",
+        "active_page": "notes",
+        "page_subtitle": "Save notes for a subject or lecture",
+        "nav_items": NAV_ITEMS,
+    }, status=status)
+
+
+@login_required
+def note_add(request):
+    locked_subject, locked_lecture = _note_locks(request)
+    next_url = _safe_next(request, default=reverse("notes"))
+    if request.method == "POST":
+        form = NoteForm(request.POST, user=request.user, locked_subject=locked_subject, locked_lecture=locked_lecture)
+        if form.is_valid():
+            note = form.save(commit=False)
+            note.user = request.user
+            note.save()
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"ok": True})
+            return redirect(next_url)
+        return _note_form_response(
+            request, form, next_url=next_url, locked_subject=locked_subject, locked_lecture=locked_lecture,
+            status=422 if request.headers.get("X-Requested-With") == "XMLHttpRequest" else 200,
+        )
+    form = NoteForm(user=request.user, locked_subject=locked_subject, locked_lecture=locked_lecture)
+    return _note_form_response(request, form, next_url=next_url, locked_subject=locked_subject, locked_lecture=locked_lecture)
+
+
+@login_required
+def note_edit(request, note_id):
+    note = get_object_or_404(Note.objects.select_related("subject", "subject__course", "lecture"), pk=note_id, user=request.user)
+    next_url = _safe_next(request, default=reverse("notes"))
+    if request.method == "POST":
+        form = NoteForm(request.POST, instance=note, user=request.user)
+        if form.is_valid():
+            form.save()
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"ok": True})
+            return redirect(next_url)
+        return _note_form_response(request, form, next_url=next_url, status=422 if request.headers.get("X-Requested-With") == "XMLHttpRequest" else 200)
+    form = NoteForm(instance=note, user=request.user)
+    return _note_form_response(request, form, next_url=next_url)
+
+
+@login_required
+@require_POST
+def note_delete(request, note_id):
+    note = get_object_or_404(Note, pk=note_id, user=request.user)
+    next_url = _safe_next(request, default=reverse("notes"))
+    note.delete()
+    return redirect(next_url)
 
 
 @login_required
@@ -64,7 +282,9 @@ def schedule(request):
     if selected_term not in set(available_terms) | {current_term()}:
         selected_term = current_term()
     subjects = user_subjects.filter(term=selected_term).select_related("course")
-    grouped = group_by_day(lectures_for_term(request.user, selected_term))
+    grouped = group_by_day(lectures_for_term(request.user, selected_term).annotate(
+        notes_count=Count("notes", filter=Q(notes__user=request.user, notes__subject__user=request.user)),
+    ))
     today = WEEKDAY_TO_DAY[timezone.localdate().weekday()]
     day_cards = [
         {"key": day, "label": DAY_LABELS[day], "lectures": grouped[day]}
@@ -592,7 +812,12 @@ def subject_detail(request, subject_id):
     lectures_by_day = group_by_day(Lecture.objects.filter(
         subject=subject,
         subject__user=request.user,
-    ).select_related("subject", "subject__course"))
+    ).select_related("subject", "subject__course").annotate(
+        notes_count=Count("notes", filter=Q(notes__user=request.user, notes__subject__user=request.user)),
+    ))
+    subject_notes = list(Note.objects.filter(
+        user=request.user, subject=subject, subject__user=request.user,
+    ).select_related("lecture").order_by("-updated_at", "-pk")[:5])
     lecture_days = [
         {"key": day, "label": DAY_LABELS[day], "lectures": lectures_by_day[day]}
         for day in DAY_ORDER
@@ -603,6 +828,8 @@ def subject_detail(request, subject_id):
         "lecture_days": lecture_days,
         "has_lectures": any(lectures_by_day.values()),
         "subject_assessments": subject_assessments,
+        "subject_notes": subject_notes,
+        "subject_note_count": Note.objects.filter(user=request.user, subject=subject).count(),
         "day_labels": DAY_LABELS,
         "lectures_by_day": lectures_by_day,
         "safe_next": request.get_full_path(),

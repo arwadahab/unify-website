@@ -1,0 +1,71 @@
+.notes-page { display:grid; gap:18px; }
+.notes-page-heading { align-items:center; }
+.notes-page-heading h1 { margin:0; color:var(--text); font-size:27px; letter-spacing:-.6px; }
+.notes-page-heading p { margin:6px 0 0; color:var(--text-muted); font-size:13px; }
+.notes-filters { display:grid; grid-template-columns:minmax(150px,1fr) minmax(150px,1fr) minmax(180px,1.2fr) auto auto; align-items:end; gap:11px; padding:15px; }
+.notes-filters label { display:grid; gap:5px; color:var(--text-muted); font-size:11px; font-weight:700; }
+.notes-filters select,.notes-filters input { width:100%; min-width:0; height:42px; box-sizing:border-box; padding:0 11px; color:var(--text); background:#fff; border:1px solid var(--border); border-radius:9px; font:inherit; font-size:12px; }
+.notes-filters select:focus,.notes-filters input:focus,.note-form-body input:focus,.note-form-body select:focus,.note-form-body textarea:focus { outline:3px solid var(--primary-light); outline-offset:1px; border-color:var(--primary); }
+.notes-scope-toggle { display:flex; align-items:center; gap:3px; min-height:42px; padding:3px; background:#f4f5f8; border-radius:9px; }
+.notes-scope-toggle button { min-height:34px; padding:0 9px; color:var(--text-muted); background:transparent; border:0; border-radius:7px; font:inherit; font-size:10px; font-weight:700; white-space:nowrap; cursor:pointer; }
+.notes-scope-toggle button.active { color:var(--primary); background:#fff; box-shadow:var(--shadow-card); }
+.notes-filter-submit { min-height:42px; }
+.notes-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.note-card { min-width:0; padding:17px; }
+.note-card > header { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.note-card h2 { margin:0; color:var(--text); font-size:14px; overflow-wrap:anywhere; }
+.note-card header p { margin:5px 0 0; color:var(--text-muted); font-size:10px; }
+.note-preview { min-height:46px; margin:14px 0; color:var(--text); font-size:12px; line-height:1.55; overflow-wrap:anywhere; white-space:pre-line; }
+.note-preview p,.subject-note-body p { margin:0 0 5px; }
+.note-card > footer { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:11px; border-top:1px solid var(--border); }
+.note-card time,.subject-note-card small { color:var(--text-muted); font-size:10px; }
+.note-actions,.subject-note-actions { display:flex; align-items:center; gap:7px; }
+.note-actions form { margin:0; }
+.note-actions button,.note-actions a,.subject-note-actions a { min-height:34px; padding:0 10px; font:inherit; font-size:11px; }
+.notes-empty { display:grid; justify-items:center; gap:8px; min-height:180px; padding:30px; text-align:center; }
+.notes-empty h2 { margin:0; font-size:17px; }
+.notes-empty p { margin:0; color:var(--text-muted); font-size:12px; }
+.note-dialog { width:min(560px,calc(100% - 28px)); max-width:none; max-height:92dvh; padding:0; overflow:hidden; color:var(--text); background:#fff; border:1px solid var(--border); border-radius:17px; box-shadow:0 24px 80px rgba(20,16,20,.22); }
+.note-dialog::backdrop,.note-confirm-dialog::backdrop { background:rgba(25,20,24,.4); }
+.note-dialog-form { display:grid; grid-template-rows:auto minmax(0,1fr) auto; width:100%; height:min(720px,92dvh); max-height:92dvh; box-sizing:border-box; font:inherit; }
+.note-form-heading { display:flex; align-items:center; justify-content:space-between; min-height:62px; padding:12px 21px; border-bottom:1px solid var(--border); }
+.note-form-heading h2 { margin:0; font-size:18px; }
+.note-form-body { display:grid; align-content:start; gap:14px; min-height:0; overflow:auto; padding:18px 21px; }
+.note-form-body .subject-form-field { display:grid; gap:5px; min-width:0; }
+.note-form-body label { color:var(--text-muted); font-size:12px; font-weight:700; }
+.note-form-body label span { font-weight:400; }
+.note-form-body input,.note-form-body select,.note-form-body textarea { width:100%; min-height:42px; box-sizing:border-box; padding:9px 11px; color:var(--text); background:#fff; border:1px solid var(--border); border-radius:9px; font:inherit; font-size:13px; }
+.note-form-body textarea { min-height:180px; resize:vertical; line-height:1.55; }
+.note-form-body .readonly-value { display:flex; align-items:center; min-height:42px; padding:0 11px; color:var(--text); background:#f7f8fa; border:1px solid var(--border); border-radius:9px; font-size:12px; }
+.note-form-body .readonly-value i { margin-left:auto; color:var(--text-muted); }
+.note-form-body .field-error { margin:0; color:#b42318; font-size:11px; }
+.note-form-actions { display:flex; align-items:center; justify-content:flex-end; gap:9px; min-height:68px; padding:11px 21px; background:#fff; border-top:1px solid var(--border); }
+.note-form-actions button,.note-form-actions a { min-height:40px; font:inherit; font-size:12px; }
+.note-edit-page { max-width:680px; margin:0 auto; }
+.note-edit-page > .note-form-card { display:grid; gap:16px; margin-top:14px; padding:21px; background:#fff; border:1px solid var(--border); border-radius:15px; box-shadow:var(--shadow-card); }
+.note-edit-page .note-form-body { overflow:visible; padding:0; }
+.note-edit-page .note-form-actions { padding:12px 0 0; }
+.note-confirm-dialog { width:min(400px,calc(100% - 28px)); padding:22px; color:var(--text); background:#fff; border:1px solid var(--border); border-radius:15px; box-shadow:0 24px 80px rgba(20,16,20,.22); }
+.note-confirm-dialog h2 { margin:0; font-size:18px; }
+.note-confirm-dialog p { color:var(--text-muted); font-size:12px; }
+.note-confirm-actions { display:flex; justify-content:flex-end; align-items:center; gap:9px; }
+.note-confirm-actions form { margin:0; }
+.subject-note-list { display:grid; gap:10px; margin:12px 0 0; padding:0; list-style:none; }
+.subject-note-card { padding:12px; background:#fff; border:1px solid var(--border); border-radius:10px; }
+.subject-note-card strong { font-size:12px; }
+.subject-note-body { margin:6px 0; color:var(--text-muted); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.lecture-notes-link { display:flex; align-items:center; justify-content:center; gap:3px; font-size:9px; }
+.lecture-notes-link span { font-size:9px; }
+@media(max-width:1000px) { .notes-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } .notes-scope-toggle { grid-column:1/-1; } }
+@media(max-width:700px) {
+  .notes-page-heading { align-items:flex-start; }
+  .notes-filters,.notes-grid { grid-template-columns:1fr; }
+  .notes-scope-toggle { grid-column:auto; overflow-x:auto; }
+  .notes-scope-toggle button { flex:1; }
+  .note-card > footer { align-items:flex-start; flex-direction:column; }
+  .note-dialog { position:fixed; inset:auto 0 0; width:100%; max-width:none; height:92dvh; max-height:92dvh; margin:auto 0 0; border-radius:17px 17px 0 0; }
+  .note-dialog-form { height:92dvh; max-height:92dvh; }
+  .note-form-heading,.note-form-body { padding-right:17px; padding-left:17px; }
+  .note-form-actions { padding-right:17px; padding-left:17px; }
+  .subject-note-actions { flex-wrap:wrap; justify-content:flex-end; }
+}

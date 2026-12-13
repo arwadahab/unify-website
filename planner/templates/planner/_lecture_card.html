@@ -7,6 +7,8 @@
     {% if lecture.room %}<span class="lecture-card-room"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ lecture.room }}</span>{% endif %}
   </div>
   <div class="lecture-card-actions">
+    <a class="subject-icon-button lecture-notes-link" href="{% url 'notes' %}?subject={{ lecture.subject_id }}&amp;lecture={{ lecture.id }}" aria-label="{{ lecture.notes_count|default:0 }} notes" title="Notes"><i class="fa-solid fa-note-sticky" aria-hidden="true"></i><span>{{ lecture.notes_count|default:0 }}</span></a>
+    <a class="subject-icon-button" href="{% url 'note_add' %}?subject={{ lecture.subject_id }}&amp;lecture={{ lecture.id }}&amp;next=%2Fnotes%2F%3Fsubject%3D{{ lecture.subject_id }}%26lecture%3D{{ lecture.id }}" data-note-dialog aria-label="Add a note for {{ lecture.subject.name }} lecture" title="Add lecture note"><i class="fa-solid fa-plus" aria-hidden="true"></i></a>
     <a class="subject-icon-button" href="{% url 'lecture_edit' lecture.id %}?next={{ safe_next|urlencode }}" data-lecture-dialog aria-label="Edit {{ lecture.subject.name }} lecture" title="Edit lecture"><i class="fa-solid fa-pencil" aria-hidden="true"></i></a>
     <form method="post" action="{% url 'lecture_delete' lecture.id %}" class="lecture-delete-form">
       {% csrf_token %}<input type="hidden" name="next" value="{{ safe_next }}">

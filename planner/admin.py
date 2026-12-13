@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, ProgramCourse, Subject, Task
+from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, ProgramCourse, Subject, Task
 
 admin.site.register(Task)
 admin.site.register(Lecture)
@@ -36,3 +36,10 @@ class AssessmentAdmin(admin.ModelAdmin):
     @admin.display(description="User")
     def subject_user(self, assessment):
         return assessment.subject.user
+
+
+@admin.register(Note)
+class NoteAdmin(admin.ModelAdmin):
+    list_display = ("title", "user", "subject", "lecture", "updated_at")
+    list_filter = ("subject__term", "lecture__day_of_week")
+    search_fields = ("title", "body", "user__username", "subject__course__code", "subject__course__name")

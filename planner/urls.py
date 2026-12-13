@@ -1,4 +1,5 @@
 from django.urls import path
+from django.contrib.auth.views import PasswordChangeDoneView, PasswordChangeView
 
 from . import views
 
@@ -26,7 +27,13 @@ urlpatterns = [
     path("gpa/start/", views.gpa_start, name="gpa_start"),
     path("gpa/snapshots/save/", views.gpa_save_snapshot, name="gpa_save_snapshot"),
     path("gpa/snapshots/<int:snapshot_id>/delete/", views.gpa_snapshot_delete, name="gpa_snapshot_delete"),
-    path("notes/", views.page, {"page_name": "notes"}, name="notes"),
-    path("settings/", views.page, {"page_name": "settings"}, name="settings"),
+    path("notes/", views.notes_list, name="notes"),
+    path("notes/add/", views.note_add, name="note_add"),
+    path("notes/<int:note_id>/edit/", views.note_edit, name="note_edit"),
+    path("notes/<int:note_id>/delete/", views.note_delete, name="note_delete"),
+    path("settings/", views.settings_page, name="settings"),
+    path("settings/password/", PasswordChangeView.as_view(template_name="registration/password_change_form.html"), name="password_change"),
+    path("settings/password/done/", PasswordChangeDoneView.as_view(template_name="registration/password_change_done.html"), name="password_change_done"),
+    path("settings/export/", views.export_my_data, name="export_my_data"),
     path("signup/", views.signup, name="signup"),
 ]
