@@ -15,8 +15,41 @@ def _time_label(value):
 
 def _due_label(value, now):
     due = timezone.localtime(value)
-    today = timezone.localtime(now).date()
     return f"{due.strftime('%A, %B')} {due.day} · {_time_label(due)}"
+
+
+def dashboard_due_label(value):
+    due = timezone.localtime(value)
+    return f"{due.strftime('%a, %b')} {due.day} · {_time_label(due)}"
+
+
+def time_left_label(due_at, now):
+    """Return (countdown, urgency) using the rules mirrored by countdown.js.
+
+    Future values show days/hours at one day or more, hours/minutes below one
+    day, and minutes below one hour. Future values over three days are gray,
+    within three days yellow, and within 24 hours red. Past values are red;
+    the first hour is "Due now", then the same units are used for overdue.
+    """
+    seconds = (due_at - now).total_seconds()
+    level = "red" if seconds <= 24 * 60 * 60 else "yellow" if seconds <= 3 * 24 * 60 * 60 else "gray"
+    if seconds <= 0:
+        elapsed = -seconds
+        if elapsed <= 60 * 60:
+            return "Due now", "red"
+        seconds = elapsed
+        prefix = "Overdue by "
+    else:
+        prefix = ""
+
+    total_minutes = int(seconds // 60)
+    if total_minutes >= 24 * 60:
+        text = f"{total_minutes // (24 * 60)}d {(total_minutes % (24 * 60)) // 60}h"
+    elif total_minutes >= 60:
+        text = f"{total_minutes // 60}h {total_minutes % 60}m"
+    else:
+        text = f"{total_minutes}m"
+    return (f"{prefix}{text}" if prefix else f"{text} left"), level
 
 
 def get_today_lectures(user):
@@ -54,14 +87,12 @@ def get_upcoming_deadlines(user):
         "title": item.title,
         "subject": f"{item.subject.course.code} · {item.subject.course.name}",
         "type": item.get_type_display(),
-        "due_label": _due_label(item.due_at, now),
+        "due_label": dashboard_due_label(item.due_at),
+        "due_iso": timezone.localtime(item.due_at).isoformat(),
         "weight": item.weight,
         "short_note": item.short_note,
-        "urgency": (
-            "red" if timezone.localtime(item.due_at).date() == today else
-            "yellow" if (timezone.localtime(item.due_at).date() - today).days <= 3 else
-            "gray"
-        ),
+        "countdown": time_left_label(item.due_at, now)[0],
+        "urgency": time_left_label(item.due_at, now)[1],
     } for item in upcoming_query[:5]]
     overdue_count = filter_term_queryset(
         overdue_assessments(user, now=now), current_term(), field="subject__term",
@@ -70,7 +101,20 @@ def get_upcoming_deadlines(user):
 
 
 def get_pending_tasks(user):
-    return list(Task.objects.filter(user=user, is_done=False).order_by("due_at", "id")[:3])
+    now = timezone.now()
+    tasks = sorted(
+        Task.objects.filter(user=user, is_done=False),
+        key=lambda task: (task.due_at is None, task.due_at or now, task.id),
+    )[:3]
+    return [{
+        "title": task.title,
+        "priority": task.priority,
+        "priority_label": task.get_priority_display(),
+        "due_label": dashboard_due_label(task.due_at) if task.due_at else "",
+        "due_iso": timezone.localtime(task.due_at).isoformat() if task.due_at else "",
+        "countdown": time_left_label(task.due_at, now)[0] if task.due_at else "",
+        "urgency": time_left_label(task.due_at, now)[1] if task.due_at else "",
+    } for task in tasks]
 
 
 def get_recent_notes(user):

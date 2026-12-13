@@ -27,6 +27,7 @@ from .assessment_utils import due_date_label, overdue_assessments, upcoming_asse
 from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
 from .schedule_utils import DAY_ORDER, find_conflicts, group_by_day, today_lectures
 from .terms import canonical_term, current_term, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours
+from .dashboard_utils import time_left_label
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
@@ -1475,6 +1476,14 @@ class DashboardTests(TestCase):
         self.client.logout()
         self.assertRedirects(self.client.get(self.url), f"{reverse('login')}?next={self.url}")
 
+    def test_dashboard_greeting_uses_username(self):
+        self.user.first_name = "First"
+        self.user.last_name = "Last"
+        self.user.save(update_fields=["first_name", "last_name"])
+        response = self._get_dashboard()
+        self.assertContains(response, "Good to see you, dashboard-owner")
+        self.assertNotContains(response, "Good to see you, First Last")
+
     def test_lectures_are_for_today_and_owned_current_term_subjects(self):
         Lecture.objects.create(subject=self.subject, day_of_week="mon", start_time=time(10), end_time=time(11), room="A12")
         old_term = Subject.objects.create(
@@ -1557,11 +1566,11 @@ class DashboardTests(TestCase):
         self.assertContains(response, "Quiz")
         due_local = timezone.localtime(item.due_at)
         hour = due_local.hour % 12 or 12
-        expected_due_label = f"{due_local.strftime('%A, %B')} {due_local.day} · {hour}:{due_local.minute:02d} {'AM' if due_local.hour < 12 else 'PM'}"
+        expected_due_label = f"{due_local.strftime('%a, %b')} {due_local.day} · {hour}:{due_local.minute:02d} {'AM' if due_local.hour < 12 else 'PM'}"
         self.assertContains(response, expected_due_label)
         self.assertContains(response, "1.25%")
         self.assertContains(response, "Bring lab notes")
-        self.assertContains(response, "Due soon")
+        self.assertContains(response, "1d 0h left")
 
         edit_url = reverse("assessment_edit", args=[item.pk])
         edit_response = self.client.post(edit_url, {
@@ -1602,6 +1611,47 @@ class DashboardTests(TestCase):
         self.assertNotContains(response, "Secret course")
         self.assertNotContains(response, "Secret task")
         self.assertNotContains(response, "Secret deadline")
+
+    def test_time_left_label_boundaries_and_urgency(self):
+        now = timezone.make_aware(datetime(2026, 12, 14, 9, 0))
+        cases = [
+            (timedelta(days=4), ("4d 0h left", "gray")),
+            (timedelta(days=3), ("3d 0h left", "yellow")),
+            (timedelta(days=1), ("1d 0h left", "red")),
+            (timedelta(hours=5, minutes=12), ("5h 12m left", "red")),
+            (timedelta(minutes=42), ("42m left", "red")),
+            (timedelta(0), ("Due now", "red")),
+            (-timedelta(minutes=30), ("Due now", "red")),
+            (-timedelta(hours=3, minutes=10), ("Overdue by 3h 10m", "red")),
+        ]
+        for offset, expected in cases:
+            with self.subTest(offset=offset):
+                self.assertEqual(time_left_label(now + offset, now), expected)
+
+    def test_dashboard_deadline_and_tasks_use_structured_countdowns(self):
+        item = Assessment.objects.create(
+            subject=self.subject, title="Structured deadline", type=Assessment.Type.QUIZ,
+            due_at=self.now + timedelta(hours=5, minutes=12), short_note="Review chapter 2",
+        )
+        Task.objects.create(user=self.user, title="Tomorrow task", priority="high", due_at=self.now + timedelta(days=1))
+        Task.objects.create(user=self.user, title="Undated task", priority="low")
+        response = self._get_dashboard()
+        html = response.content.decode()
+        self.assertIn("Structured deadline", html)
+        self.assertIn('<span class="item-title">Structured deadline</span><span class="deadline-meta">', html)
+        self.assertIn('class="item-meta deadline-due"', html)
+        self.assertIn('class="item-meta deadline-subject"', html)
+        self.assertNotIn("AMCMPN325", html)
+        self.assertIn("Mon, Dec 14 · 2:12 PM", html)
+        self.assertIn('data-due="2026-12-14T14:12:00+02:00"', html)
+        self.assertIn("5h 12m left", html)
+        self.assertIn("Quiz", html)
+        self.assertNotIn("file-icon", html)
+        self.assertLess(html.index("Tomorrow task"), html.index("Undated task"))
+        self.assertIn("No due date", html)
+        self.assertIn("High", html)
+        self.assertIn("Low", html)
+        self.assertLess(html.index("Review chapter 2"), html.index("5h 12m left"))
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], CURRENT_TERM="Fall 2026")

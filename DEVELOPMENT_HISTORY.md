@@ -1,5 +1,12 @@
 # Development history
 
+## 2026-12-13 — Dashboard deadline and task countdown rows
+
+- Redesigned dashboard deadline and pending-task rows with bold single-line titles, separated due-date/subject/note fields, type/weight or priority pills, and fixed-width urgency countdown chips; removed the dashboard file-icon box.
+- Added the shared `time_left_label()` rules for server-rendered countdowns, timezone-offset `data-due` values, and the dashboard-only deferred `countdown.js` refresh on a 30-second interval and tab visibility changes.
+- Added fixed-date regression tests for boundaries, Cairo offsets, field separation, task ordering, ownership, pending/done filtering, and empty due dates. No models, migrations, or database data were changed.
+- Validation: baseline planner suite passed 133 tests; focused DashboardTests passed 9 tests after the redesign.
+
 ## 2026-12-13 — Lecture, section, and lab class types
 
 - Confirmed Lecture had no type field and added one additive `kind` field with Lecture as the default; created migration `planner.0010_lecture_kind` without applying it to `db.sqlite3`.
