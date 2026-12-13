@@ -1,5 +1,13 @@
 # Development history
 
+## 2026-12-14 — Reminder notifications
+
+- Added `planner/reminder_utils.py`. A reminder is due from `start - remind_before_minutes` until the start. Weekly lectures use their next occurrence; assessments must be pending and not yet due. Queries are user-scoped and use the shared current-term helper.
+- Added the login-required JSON endpoint `/reminders/due/` and `reminders.js`, which every signed-in page loads. It checks every minute, shows each reminder once as an in-app card, and sends a browser notification when permission is granted. Shown keys are kept in localStorage (the last 200).
+- Added a Reminders card to Settings with an "Enable browser notifications" button and the permission status.
+- Added `ReminderTests` (10 tests): window boundaries, next-week lectures, one-day-before reminders, other terms, mixed-case terms, done and overdue assessments, two-user isolation, the JSON endpoint, and the script on pages.
+- Validation: `manage.py check` is clean, no model changes were detected, and all 146 planner tests pass. No migration was created or run.
+
 ## 2026-12-13 — Dashboard deadline and task countdown rows
 
 - Redesigned dashboard deadline and pending-task rows with bold single-line titles, separated due-date/subject/note fields, type/weight or priority pills, and fixed-width urgency countdown chips; removed the dashboard file-icon box.

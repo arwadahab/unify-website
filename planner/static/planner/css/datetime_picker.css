@@ -15,9 +15,18 @@
 .dt-day.selected,.dt-times button:hover,.dt-panel footer button:last-child { background:var(--primary)!important; color:white!important; }
 .dt-quick,.dt-times { grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:10px; }
 .dt-quick button,.dt-times button { border:1px solid var(--border); padding:4px; font-size:.9em; }
-.dt-custom { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0; }
-.dt-custom input { min-height:40px; border:1px solid var(--border); border-radius:9px; padding:6px 10px; color:var(--text); font:inherit; }
 .dt-panel footer { grid-template-columns:1fr 1fr 1fr; border-top:1px solid var(--border); padding-top:10px; }
 .dt-panel footer button { color:var(--primary); }
 .dt-panel footer button:last-child { background:var(--primary); }
 @media(max-width:700px){.dt-panel{width:100%;padding:10px}.dt-panel button{min-height:42px}.dt-trigger{min-height:48px}}
+/* Time stepper: hour : minute, then AM/PM */
+.dt-custom { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0; }
+.dt-custom-label { font-weight:700; }
+.dt-stepper { display:flex; align-items:center; gap:6px; }
+.dt-step { display:flex; flex-direction:column; align-items:center; border:1px solid var(--border); border-radius:9px; }
+.dt-panel .dt-step button { min-height:28px; width:44px; border-radius:8px; color:var(--text-muted); font-size:.75em; }
+.dt-step-value { font-size:1.25em; font-weight:700; font-variant-numeric:tabular-nums; }
+.dt-colon { font-size:1.25em; font-weight:700; }
+.dt-ampm { display:flex; flex-direction:column; gap:4px; margin-left:4px; }
+.dt-panel .dt-ampm button { min-height:32px; padding:0 10px; border:1px solid var(--border); font-size:.85em; }
+.dt-panel .dt-ampm button[aria-pressed="true"] { border-color:var(--primary); background:var(--primary); color:white; }

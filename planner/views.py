@@ -28,6 +28,7 @@ from .schedule_utils import DAY_LABELS, DAY_ORDER, WEEKDAY_TO_DAY, group_by_day,
 from .terms import canonical_term, current_term, current_term_subjects, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours, unique_terms
 from .dashboard_utils import build_dashboard_context
 from .export_utils import build_user_export
+from .reminder_utils import due_reminders
 
 NAV_ITEMS = [
     ("dashboard", "Dashboard", "fa-house", "dashboard"),
@@ -117,6 +118,12 @@ def settings_page(request):
         "deletion_blocked": request.user.is_staff or request.user.is_superuser,
     }
     return render(request, "planner/settings.html", context)
+
+
+@login_required
+def reminders_due(request):
+    # reminders.js calls this every minute and shows each reminder once.
+    return JsonResponse({"reminders": due_reminders(request.user)})
 
 
 @login_required

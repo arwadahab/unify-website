@@ -32,6 +32,12 @@
     </dl>
   </section>
 
+  <section class="card settings-card" aria-labelledby="reminders-heading">
+    <div class="settings-card-heading"><div><h2 id="reminders-heading">Reminders</h2><p>Choose a reminder time when you add a class or a quiz/assignment. Reminders appear inside Unify while it is open.</p></div></div>
+    <p class="settings-hint" data-notification-status>Turn on JavaScript to get reminders.</p>
+    <button class="subject-secondary-button" type="button" data-enable-notifications hidden>Enable browser notifications</button>
+  </section>
+
   <section class="card settings-card" aria-labelledby="export-heading">
     <div class="settings-card-heading"><div><h2 id="export-heading">Export my data</h2><p>Download a JSON copy of your profile and planner data.</p></div></div>
     <a class="subject-secondary-button" href="{% url 'export_my_data' %}">Download my data</a>

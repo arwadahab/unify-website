@@ -17,6 +17,7 @@
   {% block extra_css %}{% endblock %}
   <script defer src="{% static 'planner/js/main.js' %}"></script>
   <script defer src="{% static 'planner/js/grade_points.js' %}"></script>
+  <script defer src="{% static 'planner/js/reminders.js' %}"></script>
   {% block extra_js %}{% endblock %}
 </head>
 <body>
@@ -40,5 +41,6 @@
       <main class="main-content">{% block content %}{% endblock %}</main>
     </div>
   </div>
+  <div class="reminder-toasts" data-reminders-url="{% url 'reminders_due' %}" aria-live="polite" aria-label="Reminders"></div>
 </body>
 </html>

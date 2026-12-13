@@ -28,6 +28,7 @@ from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_
 from .schedule_utils import DAY_ORDER, find_conflicts, group_by_day, today_lectures
 from .terms import canonical_term, current_term, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours
 from .dashboard_utils import time_left_label
+from .reminder_utils import due_reminders, next_lecture_start
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
@@ -2188,3 +2189,110 @@ class NoteKeepTests(TestCase):
         foreign_note = Note.objects.create(user=self.other_user, subject=self.foreign_subject, body="Private")
         self.assertEqual(self.client.post(reverse("note_delete", args=[foreign_note.pk])).status_code, 404)
         self.assertTrue(Note.objects.filter(pk=foreign_note.pk).exists())
+
+
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], CURRENT_TERM="Fall 2026")
+class ReminderTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(username="reminder-owner", password="test-pass-123")
+        self.other_user = user_model.objects.create_user(username="reminder-other", password="test-pass-123")
+        # Monday 14 December 2026, 09:40 in Cairo.
+        self.now = timezone.make_aware(datetime(2026, 12, 14, 9, 40))
+        self.subject = Subject.objects.create(
+            user=self.user, course=Course.objects.create(code="REM101", name="Reminder Science", credits=3), term="Fall 2026",
+        )
+        self.url = reverse("reminders_due")
+        self.client.force_login(self.user)
+
+    def lecture(self, subject=None, day="mon", start=10, minutes=30, room="R1"):
+        return Lecture.objects.create(
+            subject=subject or self.subject, day_of_week=day, start_time=time(start), end_time=time(start + 1),
+            room=room, remind_before_minutes=minutes,
+        )
+
+    def assessment(self, due_in, minutes=60, subject=None, **kwargs):
+        values = {
+            "subject": subject or self.subject, "title": "Reminder quiz", "type": Assessment.Type.QUIZ,
+            "due_at": self.now + due_in, "remind_before_minutes": minutes,
+        }
+        values.update(kwargs)
+        return Assessment.objects.create(**values)
+
+    def keys(self, now=None):
+        return [reminder["key"] for reminder in due_reminders(self.user, now=now or self.now)]
+
+    def test_login_required(self):
+        self.client.logout()
+        self.assertRedirects(self.client.get(self.url), f"{reverse('login')}?next={self.url}")
+
+    def test_next_lecture_start_finds_today_then_next_week(self):
+        lecture = self.lecture(start=10)
+        self.assertEqual(next_lecture_start(lecture, self.now), timezone.make_aware(datetime(2026, 12, 14, 10)))
+        after_start = timezone.make_aware(datetime(2026, 12, 14, 10, 30))
+        self.assertEqual(next_lecture_start(lecture, after_start), timezone.make_aware(datetime(2026, 12, 21, 10)))
+
+    def test_lecture_reminder_only_inside_its_window(self):
+        lecture = self.lecture(start=10, minutes=30)
+        self.assertEqual(self.keys(timezone.make_aware(datetime(2026, 12, 14, 9, 29))), [])
+        self.assertEqual(len(self.keys(timezone.make_aware(datetime(2026, 12, 14, 9, 30)))), 1)
+        self.assertEqual(self.keys(), [f"lecture-{lecture.pk}-2026-12-14T10:00:00+02:00"])
+        self.assertEqual(self.keys(timezone.make_aware(datetime(2026, 12, 14, 10, 0))), [])
+
+    def test_one_day_before_reminder_for_tomorrows_lecture(self):
+        lecture = self.lecture(day="tue", start=9, minutes=1440)
+        self.assertEqual(self.keys(), [f"lecture-{lecture.pk}-2026-12-15T09:00:00+02:00"])
+
+    def test_lectures_without_reminder_other_term_or_other_user_are_hidden(self):
+        self.lecture(start=10, minutes=None)
+        old_subject = Subject.objects.create(
+            user=self.user, course=Course.objects.create(code="OLD9", name="Old", credits=3), term="Spring 2026",
+        )
+        self.lecture(subject=old_subject, start=10)
+        foreign_subject = Subject.objects.create(
+            user=self.other_user, course=Course.objects.create(code="PRIV9", name="Private", credits=3), term="Fall 2026",
+        )
+        self.lecture(subject=foreign_subject, start=10)
+        self.assertEqual(self.keys(), [])
+
+    def test_mixed_case_current_term_still_reminds(self):
+        subject = Subject.objects.create(
+            user=self.user, course=Course.objects.create(code="CASE1", name="Case", credits=3), term="fall 2026",
+        )
+        lecture = self.lecture(subject=subject, start=10)
+        self.assertEqual(len(self.keys()), 1)
+        self.assertIn(f"lecture-{lecture.pk}-", self.keys()[0])
+
+    def test_assessment_reminder_only_while_pending_and_inside_window(self):
+        due_soon = self.assessment(timedelta(minutes=45), minutes=60, title="Due soon")
+        self.assessment(timedelta(hours=3), minutes=60, title="Too early")
+        self.assessment(timedelta(minutes=45), minutes=None, title="No reminder")
+        self.assessment(timedelta(minutes=45), status=Assessment.Status.DONE, title="Done")
+        self.assessment(-timedelta(minutes=5), title="Overdue")
+        self.assertEqual(self.keys(), [f"assessment-{due_soon.pk}-2026-12-14T10:25:00+02:00"])
+
+    def test_other_users_assessments_are_hidden(self):
+        foreign_subject = Subject.objects.create(
+            user=self.other_user, course=Course.objects.create(code="PRIV8", name="Private", credits=3), term="Fall 2026",
+        )
+        self.assessment(timedelta(minutes=10), subject=foreign_subject)
+        self.assertEqual(self.keys(), [])
+
+    def test_endpoint_returns_json_sorted_by_start(self):
+        self.assessment(timedelta(minutes=50), minutes=60, title="Later quiz")
+        self.lecture(start=10, minutes=30, room="Hall 3")
+        with patch("planner.reminder_utils.timezone.now", return_value=self.now):
+            response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        reminders = response.json()["reminders"]
+        self.assertEqual([reminder["title"] for reminder in reminders], ["Lecture: Reminder Science", "Quiz: Later quiz"])
+        self.assertEqual(reminders[0]["body"], "Starts Mon, Dec 14 · 10:00 AM · Hall 3")
+        self.assertEqual(reminders[0]["url"], reverse("schedule"))
+        self.assertEqual(reminders[1]["url"], reverse("assessments"))
+
+    def test_pages_load_reminder_script_and_settings_has_permission_button(self):
+        response = self.client.get(reverse("settings"))
+        self.assertContains(response, "planner/js/reminders.js")
+        self.assertContains(response, f'data-reminders-url="{self.url}"')
+        self.assertContains(response, "data-enable-notifications")
+        self.assertContains(self.client.get(reverse("dashboard")), "planner/js/reminders.js")

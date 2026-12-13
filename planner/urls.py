@@ -35,5 +35,6 @@ urlpatterns = [
     path("settings/password/", PasswordChangeView.as_view(template_name="registration/password_change_form.html"), name="password_change"),
     path("settings/password/done/", PasswordChangeDoneView.as_view(template_name="registration/password_change_done.html"), name="password_change_done"),
     path("settings/export/", views.export_my_data, name="export_my_data"),
+    path("reminders/due/", views.reminders_due, name="reminders_due"),
     path("signup/", views.signup, name="signup"),
 ]
