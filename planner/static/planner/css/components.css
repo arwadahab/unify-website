@@ -24,6 +24,10 @@
 .subject-bar.blue { background: #527c83; }
 .subject-bar.green { background: #20b26b; }
 .lecture-name { font-size: 12px; font-weight: 700; }
+.dashboard-class-kind { display: inline-flex; margin-left: 5px; padding: 2px 6px; border-radius: 999px; font-size: 9px; font-weight: 700; vertical-align: middle; }
+.dashboard-class-kind.kind-lecture { color: var(--color-primary); background: var(--color-primary-light); }
+.dashboard-class-kind.kind-section { color: #315578; background: #eaf2fb; }
+.dashboard-class-kind.kind-lab { color: #316847; background: #eaf5ed; }
 .lecture-code { display: block; color: var(--color-subtle); font-size: 10px; font-weight: 400; }
 .lecture-room { color: var(--color-muted); font-size: 10px; white-space: nowrap; }
 .lecture-room i { margin-right: 5px; font-size: 13px; }

@@ -2,6 +2,18 @@
   const lectureDialog = document.getElementById("lecture-dialog");
   const lectureContent = document.getElementById("lecture-dialog-content");
   const confirmDialog = document.getElementById("lecture-confirm-dialog");
+  document.addEventListener("change", (event) => {
+    const select = event.target.closest('select[name="kind"]');
+    if (!select) return;
+    const form = select.closest(".lecture-form-card");
+    const title = form?.querySelector("[data-lecture-form-title]");
+    const save = form?.querySelector("[data-lecture-save-label]");
+    const kind = select.selectedOptions[0]?.textContent.trim().toLowerCase();
+    if (!kind) return;
+    const action = form.dataset.editMode === "true" ? "Edit" : "Add";
+    if (title) title.textContent = `${action} ${kind}`;
+    if (save) save.textContent = `Save ${kind}`;
+  });
   if (!lectureDialog || !lectureContent || !confirmDialog) return;
 
   document.addEventListener("click", async (event) => {

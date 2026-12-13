@@ -1,20 +1,24 @@
-<form class="lecture-form-card {% if drawer %}lecture-dialog-form{% endif %}" method="post" action="{{ form_action }}" {% if drawer %}data-ajax-lecture-form{% endif %}>
+<form class="lecture-form-card {% if drawer %}lecture-dialog-form{% endif %}" method="post" action="{{ form_action }}" data-edit-mode="{{ form.instance.pk|yesno:'true,false' }}" {% if drawer %}data-ajax-lecture-form{% endif %}>
   {% csrf_token %}
   <header class="lecture-form-heading">
-    {% if drawer %}<h2>{% if form.instance.pk %}Edit lecture{% else %}Add lecture{% endif %}</h2>
+    {% if drawer %}<h2 data-lecture-form-title>{% if form.instance.pk %}Edit {{ class_type_label|lower }}{% else %}Add {{ class_type_label|lower }}{% endif %}</h2>
     <button class="subject-icon-button" type="button" data-close-lecture-dialog aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
-    {% else %}<h1>{% if form.instance.pk %}Edit lecture{% else %}Add lecture{% endif %}</h1>{% endif %}
+    {% else %}<h1 data-lecture-form-title>{% if form.instance.pk %}Edit {{ class_type_label|lower }}{% else %}Add {{ class_type_label|lower }}{% endif %}</h1>{% endif %}
   </header>
   <input type="hidden" name="next" value="{{ next_url }}">
   {{ form.term }}{{ form.confirm_overlap }}
   {% if warning %}
     <div class="lecture-overlap-warning" role="alert">
-      <strong>This lecture overlaps with:</strong>
+      <strong>This class overlaps with:</strong>
       <ul>{% for conflict in form.conflicts %}<li>{{ conflict.subject.name }}, {{ conflict.get_day_of_week_display }} {{ conflict.start_time|time:"H:i" }} - {{ conflict.end_time|time:"H:i" }}</li>{% endfor %}</ul>
       <p>You can save anyway if this overlap is intentional.</p>
     </div>
   {% endif %}
   <div class="lecture-form-fields">
+    <div class="subject-form-field {% if form.kind.errors %}has-error{% endif %}">
+      <label for="{{ form.kind.id_for_label }}">Type</label>{{ form.kind }}
+      {% for error in form.kind.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+    </div>
     {% if locked_subject %}
       <div class="subject-form-field">
         <label>Subject</label>
@@ -53,7 +57,7 @@
   {% if form.non_field_errors %}{% for error in form.non_field_errors %}<p class="field-error">{{ error }}</p>{% endfor %}{% endif %}
   <footer class="lecture-form-actions">
     {% if warning %}<button class="subject-primary-button" type="submit" name="confirm_overlap" value="1">Save anyway</button>
-    {% else %}<button class="subject-primary-button" type="submit">Save lecture</button>{% endif %}
+    {% else %}<button class="subject-primary-button" type="submit" data-lecture-save-label>Save {{ class_type_label|lower }}</button>{% endif %}
     {% if drawer %}<button class="subject-secondary-button" type="button" data-close-lecture-dialog>Cancel</button>
     {% else %}<a class="subject-secondary-button" href="{{ next_url }}">Cancel</a>{% endif %}
   </footer>

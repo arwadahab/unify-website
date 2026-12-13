@@ -132,6 +132,14 @@ class Subject(models.Model):
 
 
 class Lecture(models.Model):
+    KIND_LECTURE = "lecture"
+    KIND_SECTION = "section"
+    KIND_LAB = "lab"
+    KIND_CHOICES = [
+        (KIND_LECTURE, "Lecture"),
+        (KIND_SECTION, "Section"),
+        (KIND_LAB, "Lab"),
+    ]
     DAY_CHOICES = [
         ("mon", "Monday"),
         ("tue", "Tuesday"),
@@ -152,6 +160,7 @@ class Lecture(models.Model):
     ]
 
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="lectures")
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, default=KIND_LECTURE)
     day_of_week = models.CharField(max_length=3, choices=DAY_CHOICES)
     start_time = models.TimeField()
     end_time = models.TimeField()

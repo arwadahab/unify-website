@@ -3,6 +3,7 @@
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Dashboard | Live | Current-term lectures, deadlines, overdue count, and recent notes plus cumulative GPA and pending tasks are built from the signed-in user's data on each request. |
+| Schedule classes | Implemented; migration pending | Lectures, sections, and labs share the user-scoped Schedule, conflict checks, and Dashboard class list. Apply migration `planner.0010_lecture_kind` to store type values; existing rows default to Lecture. |
 | Current semester | Live | Current-term selection and term matching are case-insensitive at read time; new subject terms are stored canonically without rewriting existing data. |
 | Subjects credit-hours badge | Live | The Subjects header shows the signed-in user's cumulative `Course.credits` across all terms; term tabs continue to show subject counts. |
 | Assessment dialog | Live | Type selection uses accessible radio cards; create/edit forms share the styled scrollable dialog and validate required assessment types. |

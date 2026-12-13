@@ -871,7 +871,7 @@ class LectureScheduleTests(TestCase):
         warning_response = self.client.post(reverse("lecture_add"), post_data)
 
         self.assertEqual(warning_response.status_code, 200)
-        self.assertContains(warning_response, "This lecture overlaps with:")
+        self.assertContains(warning_response, "This class overlaps with:")
         self.assertContains(warning_response, "Physics, Sunday 10:00 - 11:00")
         self.assertEqual(Lecture.objects.count(), 1)
 
@@ -1531,7 +1531,7 @@ class DashboardTests(TestCase):
 
     def test_new_lecture_assessment_and_grade_changes_are_live(self):
         first = self._get_dashboard()
-        self.assertContains(first, "No lectures today.")
+        self.assertContains(first, "No classes today.")
         self.assertContains(first, "No upcoming deadlines.")
         Lecture.objects.create(subject=self.subject, day_of_week="mon", start_time=time(11), end_time=time(12), room="B4")
         Assessment.objects.create(
@@ -1784,6 +1784,62 @@ class CurrentTermScopeTests(TestCase):
     def make_subject(self, user, code, term):
         course = Course.objects.create(code=code, name=f"Course {code}", credits=3)
         return Subject.objects.create(user=user, course=course, term=term)
+
+    def test_lecture_kind_defaults_to_lecture_and_add_form_saves_each_kind(self):
+        subject = self.make_subject(self.user, "TYPE101", "fall 2027")
+        existing = Lecture.objects.create(subject=subject, day_of_week="sun", start_time=time(8), end_time=time(9))
+        self.assertEqual(existing.kind, Lecture.KIND_LECTURE)
+        for index, kind in enumerate((Lecture.KIND_LECTURE, Lecture.KIND_SECTION, Lecture.KIND_LAB)):
+            response = self.client.post(reverse("lecture_add"), {
+                "term": "Fall 2027", "subject": subject.pk, "kind": kind,
+                "day_of_week": "mon", "start_time": f"{9 + index:02d}:00",
+                "end_time": f"{10 + index:02d}:00", "room": f"R{index}",
+                "remind_before_minutes": "",
+            })
+            self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            list(Lecture.objects.filter(subject=subject).order_by("pk").values_list("kind", flat=True)),
+            ["lecture", "lecture", "section", "lab"],
+        )
+
+    def test_kind_validation_foreign_subject_and_editing_kind(self):
+        subject = self.make_subject(self.user, "VALID101", "Fall 2027")
+        foreign = self.make_subject(self.other_user, "FOREIGN101", "Fall 2027")
+        payload = {
+            "term": "Fall 2027", "subject": subject.pk, "kind": "section",
+            "day_of_week": "mon", "start_time": "10:00", "end_time": "11:00",
+            "room": "A1", "remind_before_minutes": "",
+        }
+        invalid = self.client.post(reverse("lecture_add"), {**payload, "kind": "seminar"})
+        self.assertContains(invalid, "Select a valid choice", status_code=200)
+        foreign_response = self.client.post(reverse("lecture_add"), {**payload, "subject": foreign.pk})
+        self.assertContains(foreign_response, "Choose a subject from the current term (Fall 2027).")
+        lab = Lecture.objects.create(subject=subject, kind=Lecture.KIND_LAB, day_of_week="tue", start_time=time(12), end_time=time(13))
+        edit = self.client.post(reverse("lecture_edit", args=[lab.pk]), {**payload, "kind": Lecture.KIND_LECTURE})
+        self.assertEqual(edit.status_code, 302)
+        lab.refresh_from_db()
+        self.assertEqual(lab.kind, Lecture.KIND_LECTURE)
+
+    def test_schedule_dashboard_and_note_choices_show_kind(self):
+        upper = self.make_subject(self.user, "UPTYPE101", "Fall 2027")
+        lower = self.make_subject(self.user, "LOWTYPE101", "fall 2027")
+        old = self.make_subject(self.user, "OLDTYPE101", "Spring 2027")
+        section = Lecture.objects.create(subject=upper, kind=Lecture.KIND_SECTION, day_of_week="sun", start_time=time(9), end_time=time(10))
+        lab = Lecture.objects.create(subject=lower, kind=Lecture.KIND_LAB, day_of_week="sun", start_time=time(10), end_time=time(11))
+        Lecture.objects.create(subject=old, kind=Lecture.KIND_LAB, day_of_week="sun", start_time=time(11), end_time=time(12))
+        schedule = self.client.get(reverse("schedule"), {"term": "all"})
+        self.assertContains(schedule, 'class="lecture-kind-badge kind-section">Section')
+        self.assertContains(schedule, 'class="lecture-kind-badge kind-lab">Lab')
+        self.assertNotContains(schedule, "OLDTYPE101")
+        note_form = NoteForm(user=self.user)
+        options = dict(note_form.fields["lecture"].choices)
+        self.assertIn("Section", options[section.pk])
+        self.assertIn("Lab", options[lab.pk])
+        with patch("planner.schedule_utils.timezone.localdate", return_value=date(2027, 1, 3)):
+            dashboard = self.client.get(reverse("dashboard"))
+        self.assertContains(dashboard, "Today's classes")
+        self.assertContains(dashboard, "Section")
+        self.assertContains(dashboard, "Lab")
 
     def test_forms_limit_subject_choices_and_reject_other_terms(self):
         current = self.make_subject(self.user, "NOW101", "fall 2027")

@@ -31,3 +31,7 @@ Resolved. The Notes JavaScript queried `[data-note-add-content]`, but the dialog
 ## KI-13 — Password reset depends on an email address
 
 Open. The visible “Lost password?” link is currently a `#lost-password` placeholder. Django's password-reset route is available under `/accounts/password_reset/`, but its form requires an email and cannot identify accounts without one. The configured default mailer is the console backend, so reset emails are written to the application console rather than delivered. No reset behavior was changed as part of student-code login.
+
+## KI-14 — Schedule class types require migration
+
+Sections and labs use the existing Lecture table with the new `kind` field. Back up `db.sqlite3` and run `python manage.py migrate planner 0010_lecture_kind` before using class types in the project database. Existing lecture rows receive the default kind `lecture`.

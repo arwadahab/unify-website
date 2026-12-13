@@ -126,6 +126,11 @@ class SubjectChoiceField(forms.ModelChoiceField):
 
 
 class LectureForm(forms.ModelForm):
+    kind = forms.ChoiceField(
+        choices=Lecture.KIND_CHOICES,
+        required=False,
+        widget=forms.Select(attrs={"aria-label": "Class type", "required": "required"}),
+    )
     subject = SubjectChoiceField(queryset=Subject.objects.none(), error_messages={"invalid_choice": "Choose a subject from the current term."})
     term = forms.CharField(widget=forms.HiddenInput)
     remind_before_minutes = forms.TypedChoiceField(
@@ -139,7 +144,7 @@ class LectureForm(forms.ModelForm):
     class Meta:
         model = Lecture
         fields = (
-            "subject", "day_of_week", "start_time", "end_time", "room",
+            "kind", "subject", "day_of_week", "start_time", "end_time", "room",
             "remind_before_minutes",
         )
 
@@ -158,8 +163,12 @@ class LectureForm(forms.ModelForm):
             self.initial["subject"] = locked_subject
         self.fields["subject"].queryset = subjects
         self.fields["subject"].error_messages["invalid_choice"] = f"Choose a subject from the current term ({current_term()})."
+        self.fields["kind"].initial = self.instance.kind or Lecture.KIND_LECTURE
         self.fields["term"].initial = self.term
         self.conflicts = []
+
+    def clean_kind(self):
+        return self.cleaned_data.get("kind") or self.instance.kind or Lecture.KIND_LECTURE
 
     def clean(self):
         cleaned_data = super().clean()
@@ -324,7 +333,7 @@ class NoteForm(forms.ModelForm):
         self.fields["lecture"].queryset = lectures
         self.fields["lecture"].choices = [
             ("", "No specific lecture"),
-            *[(lecture.pk, f"{lecture.get_day_of_week_display()} {lecture.start_time:%H:%M} · {lecture.subject.course.code}")
+            *[(lecture.pk, f"{lecture.get_day_of_week_display()} {lecture.start_time:%H:%M} · {lecture.get_kind_display()} · {lecture.subject.course.code}")
               for lecture in lectures.order_by("subject__term", "subject__course__name", "day_of_week", "start_time")],
         ]
         self.lecture_subject_map = {

@@ -23,6 +23,7 @@ def get_today_lectures(user):
     lectures = today_lectures(user)
     return [{
         "subject": lecture.subject.name,
+        "kind": lecture.get_kind_display(),
         "start_time": _time_label(lecture.start_time),
         "end_time": _time_label(lecture.end_time),
         "room": lecture.room,

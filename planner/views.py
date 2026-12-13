@@ -167,7 +167,7 @@ def notes_list(request):
     for note in notes:
         lecture_badge = ""
         if note.lecture_id:
-            lecture_badge = f"{note.lecture.get_day_of_week_display()} · {note.lecture.start_time:%H:%M}"
+            lecture_badge = f"{note.lecture.get_day_of_week_display()} · {note.lecture.start_time:%H:%M} · {note.lecture.get_kind_display()}"
         note_cards.append({
             "note": note,
             "lecture_badge": lecture_badge,
@@ -268,7 +268,7 @@ def note_edit(request, note_id):
                 lecture_label = ""
                 if note.lecture_id:
                     lecture_start = note.lecture.start_time
-                    lecture_label = f"{note.lecture.get_day_of_week_display()} · {lecture_start.hour:02d}:{lecture_start.minute:02d}"
+                    lecture_label = f"{note.lecture.get_day_of_week_display()} · {lecture_start.hour:02d}:{lecture_start.minute:02d} · {note.lecture.get_kind_display()}"
                 return JsonResponse({
                     "ok": True,
                     "id": note.pk,
@@ -878,6 +878,9 @@ def _safe_next(request, default=None):
 def _lecture_form_response(request, form, *, term, next_url, locked_subject=None, status=200):
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     template = "planner/_lecture_form.html" if is_ajax else "planner/lecture_form.html"
+    selected_kind = (form.data.get("kind") if form.is_bound else None) or form.instance.kind
+    class_type_label = dict(Lecture.KIND_CHOICES).get(selected_kind, form.instance.get_kind_display())
+    action = "Edit" if form.instance.pk else "Add"
     context = {
         "form": form,
         "drawer": is_ajax,
@@ -887,7 +890,8 @@ def _lecture_form_response(request, form, *, term, next_url, locked_subject=None
         "locked_subject": locked_subject,
         "warning": bool(form.conflicts and not form.cleaned_data.get("confirm_overlap")),
         "active_page": "schedule",
-        "page_title": "Edit lecture" if form.instance.pk else "Add lecture",
+        "class_type_label": class_type_label,
+        "page_title": f"{action} {class_type_label.lower()}",
         "page_subtitle": "Update lecture details" if form.instance.pk else "Add a class to your schedule",
         "nav_items": NAV_ITEMS,
     }

@@ -1,5 +1,12 @@
 # Development history
 
+## 2026-12-13 — Lecture, section, and lab class types
+
+- Confirmed Lecture had no type field and added one additive `kind` field with Lecture as the default; created migration `planner.0010_lecture_kind` without applying it to `db.sqlite3`.
+- Added a Type selector to the existing create/edit form, type-aware dialog titles, and compact per-type Schedule badges. Existing owner checks, current-term subject choices, conflict detection, and delete routes continue to use the same Lecture records.
+- Updated the Dashboard's class list, Note lecture choices and labels, Subject detail heading, and user export to show or preserve the class type. Settings still counts all user Lecture rows across terms; Subjects shows no per-subject lecture count.
+- Validation: baseline planner suite passed 130 tests before changes. Post-change validation results are recorded after implementation.
+
 ## 2026-12-13 — Student code account identity
 
 - Added nullable one-to-one `UserProfile.code` and additive migration `planner.0009_userprofile`; the migration contains only `CreateModel` and was not applied to `db.sqlite3`.

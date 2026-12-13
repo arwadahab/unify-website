@@ -35,6 +35,7 @@ def build_user_export(user):
             {
                 "id": lecture.pk,
                 "subject_id": lecture.subject_id,
+                "kind": lecture.kind,
                 "day_of_week": lecture.day_of_week,
                 "start_time": _iso(lecture.start_time),
                 "end_time": _iso(lecture.end_time),
