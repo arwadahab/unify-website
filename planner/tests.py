@@ -2296,3 +2296,37 @@ class ReminderTests(TestCase):
         self.assertContains(response, f'data-reminders-url="{self.url}"')
         self.assertContains(response, "data-enable-notifications")
         self.assertContains(self.client.get(reverse("dashboard")), "planner/js/reminders.js")
+
+
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class BrandingTests(TestCase):
+    def test_login_and_signup_show_logos_and_favicon(self):
+        for name, title in (("login", "Log in"), ("signup", "Sign up")):
+            with self.subTest(page=name):
+                response = self.client.get(reverse(name))
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "planner/img/unify-icon.png")  # favicon
+                self.assertContains(response, "planner/img/unify-wordmark-white.png", count=2)  # navbar and footer
+                self.assertContains(response, "planner/img/unify-logo.png")  # card
+                self.assertContains(response, "Campus Life, Unified")
+                self.assertContains(response, f'aria-current="page">{title}</a>', html=False)
+                self.assertNotContains(response, "brand-mark")
+                # Footer: About text and a plain feature list, no contact or social links.
+                self.assertContains(response, "Unify is a student planner")
+                self.assertContains(response, "<li>GPA calculator</li>", html=False)
+                for removed in ("Contact Us", "Follow Us", "social-icon", "mailto:", 'href="#help"'):
+                    self.assertNotContains(response, removed)
+
+    def test_signed_in_pages_show_sidebar_logo_and_favicon(self):
+        user = get_user_model().objects.create_user(username="brand-user", password="test-pass-123")
+        self.client.force_login(user)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "planner/img/unify-mark.png")
+        self.assertContains(response, '<span class="brand-name">Uni<span>fy</span></span>', html=False)
+        self.assertContains(response, "planner/img/unify-icon.png")
+
+    def test_logo_files_exist(self):
+        folder = Path(__file__).resolve().parent / "static" / "planner" / "img"
+        for name in ("unify-logo.png", "unify-logo-white.png", "unify-wordmark.png", "unify-wordmark-white.png", "unify-icon.png", "unify-mark.png"):
+            with self.subTest(file=name):
+                self.assertTrue((folder / name).is_file())

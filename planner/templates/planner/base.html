@@ -6,6 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f9fc">
   <title>{% block title %}{{ page_title }} | Unify{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{% static 'planner/img/unify-icon.png' %}">
+  <link rel="apple-touch-icon" href="{% static 'planner/img/unify-icon.png' %}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -24,7 +26,7 @@
   <div class="app-shell">
     <div class="menu-overlay" id="menu-overlay"></div>
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
-      <a class="brand" href="{% url 'dashboard' %}" aria-label="Unify dashboard"><span class="brand-mark"><i class="fa-solid fa-check" aria-hidden="true"></i></span><span class="brand-name">Uni<span>fy</span></span></a>
+      <a class="brand" href="{% url 'dashboard' %}" aria-label="Unify dashboard"><img class="brand-icon" src="{% static 'planner/img/unify-mark.png' %}" alt="" width="36" height="38"><span class="brand-name">Uni<span>fy</span></span></a>
       <nav class="nav-list">
         {% for key, label, icon, route in nav_items %}<a class="nav-link {% if active_page == key %}active{% endif %}" href="{% url route %}" {% if active_page == key %}aria-current="page"{% endif %}><i class="fa-solid {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span></a>{% endfor %}
       </nav>

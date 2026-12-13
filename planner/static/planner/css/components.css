@@ -52,20 +52,20 @@
   border-bottom: 1px solid #eff2f6;
 }
 .item-copy { min-width: 0; flex: 1; }
-.item-title { display: block; overflow: hidden; color: var(--text); font: inherit; font-size: 18px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.item-title { display: block; overflow: hidden; color: var(--text); font: inherit; font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .item-meta { color: var(--color-subtle); font-size: 10px; }
 .deadline-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-.deadline-meta .item-meta { font-size: 12px; }
+.deadline-meta .item-meta { font-size: 10px; }
 .deadline-due { display: inline-flex; align-items: center; gap: 5px; }
 .deadline-due i { margin-right: 1px; }
 .deadline-subject { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deadline-badges { display: inline-flex; flex-wrap: wrap; gap: 5px; }
 .deadline-countdown { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; justify-content: center; text-align: center; }
 .deadline-countdown i { font-size: 10px; }
-.dashboard-deadline-link, .dashboard-task-link { display: flex; align-items: stretch; gap: 14px; width: 100%; min-width: 0; min-height: 92px; color: inherit; text-decoration: none; }
-.dashboard-task-link { min-height: 78px; }
-.dashboard-deadline-link .item-copy, .dashboard-task-link .item-copy { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; gap: 6px; min-width: 0; }
-.dashboard-deadline-link > .item-copy > .item-title, .dashboard-task-link > .item-copy > .item-title { min-width: 0; font-size: 18px; font-weight: 800; }
+.dashboard-deadline-link, .dashboard-task-link { display: flex; align-items: center; gap: 14px; width: 100%; min-width: 0; color: inherit; text-decoration: none; }
+.dashboard-deadline-link .item-copy, .dashboard-task-link .item-copy { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; flex: 1; gap: 3px; min-width: 0; }
+.dashboard-deadline-link > .item-copy > .item-title { min-width: 0; }
+.dashboard-task-link > .item-copy > .item-title { min-width: 0; font-size: 10px; }
 .dashboard-deadline-link > .item-copy > .deadline-meta, .dashboard-task-link > .item-copy > .deadline-meta { width: 100%; }
 .dashboard-deadline-link:hover .item-title, .dashboard-task-link:hover .item-title { color: var(--primary); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

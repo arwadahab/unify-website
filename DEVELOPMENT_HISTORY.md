@@ -1,5 +1,22 @@
 # Development history
 
+## 2026-12-14 — Logo and red-and-white sign-in pages
+
+- Added the team's Unify logo as transparent PNGs in `planner/static/planner/img/`: full logo (`unify-logo.png`, `unify-logo-white.png`), logo without the tagline for small places (`unify-wordmark.png`, `unify-wordmark-white.png`), and the app icon (`unify-icon.png`). They were converted from the original JPG files with Windows' built-in .NET `System.Drawing`; no library was added.
+- The logo now appears in the sign-in navbar, the login and sign-up card, the footer, and the app sidebar. Every page uses the icon as its favicon.
+- Login and sign-up share `registration/_auth_header.html` and `_auth_footer.html` instead of repeating the markup.
+- Replaced the gray sign-in background with a white-to-pink gradient, gave the card a maroon top border and 16px radius, switched the font to Inter, and stopped Chrome's blue autofill color on inputs.
+- Added `BrandingTests` (3 tests). Validation: all 149 planner tests pass.
+- Follow-up at Youssef's request: the sidebar keeps the old brand layout and sizes, a 38px icon (now the logo symbol `unify-mark.png`) and the "Unify" text in Inter 18px/800 with "fy" in maroon. Dashboard deadline, task and note titles are back to their earlier size (11px bold, 10px in tasks, details 10px). Rows no longer force a 92px height, so each title sits right above its details.
+
+- Sign-in footer: removed Contact Us, Follow Us (social icons) and Help, and the unused social-icon styles. The footer now has the logo, an About paragraph about the project, and a plain-text Features list (no links). It is three columns on desktop and one on phones. The `#about` and `#features` ids let the navbar's Features link scroll there.
+
+## 2026-12-14 — Date picker time stepper
+
+- Replaced the native time input in the date picker with hour and minute steppers (minutes in steps of 5) and AM/PM buttons. The default time stays 11:59 PM.
+- Fixed the Clear, Today and Done buttons, which never responded because their empty `data-` values are falsy in JavaScript.
+- The picker panel now scrolls fully into view when it opens inside a dialog.
+
 ## 2026-12-14 — Reminder notifications
 
 - Added `planner/reminder_utils.py`. A reminder is due from `start - remind_before_minutes` until the start. Weekly lectures use their next occurrence; assessments must be pending and not yet due. Queries are user-scoped and use the shared current-term helper.

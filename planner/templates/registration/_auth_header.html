@@ -1,0 +1,22 @@
+{% load static %}
+<header class="site-header">
+  <nav class="navbar" aria-label="Main navigation">
+    <a class="brand" href="{% url 'login' %}" aria-label="Unify home"><img class="brand-logo" src="{% static 'planner/img/unify-wordmark-white.png' %}" alt="Unify" width="125" height="38"></a>
+    <input class="menu-toggle" type="checkbox" id="menu-toggle" aria-label="Toggle navigation menu">
+    <label class="menu-button" for="menu-toggle"><span></span><span></span><span></span></label>
+    <div class="nav-content">
+      <ul class="nav-links">
+        <li><a href="{% url 'login' %}">Home</a></li>
+        <li class="dropdown">
+          <a class="dropdown-toggle" href="{% url 'login' %}#features">Features <span class="arrow" aria-hidden="true"></span></a>
+          <ul class="dropdown-menu">
+            <li><a href="{% url 'login' %}#schedule">Schedule</a></li><li><a href="{% url 'login' %}#deadlines">Deadlines</a></li>
+            <li><a href="{% url 'login' %}#todo">To-do</a></li><li><a href="{% url 'login' %}#gpa">GPA Calculator</a></li>
+            <li><a href="{% url 'login' %}#notes">Notes</a></li>
+          </ul>
+        </li>
+      </ul>
+      <div class="nav-account"><a href="{% url 'login' %}"{% if current == 'login' %} aria-current="page"{% endif %}>Log in</a><a href="{% url 'signup' %}"{% if current == 'signup' %} aria-current="page"{% endif %}>Sign up</a></div>
+    </div>
+  </nav>
+</header>
