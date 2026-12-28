@@ -1,7 +1,8 @@
 from django.apps import apps
 from django.db import connection
 
-from .models import Assessment, GPASnapshot, GPAStart, Lecture, Subject, Task
+from .models import Assessment, Exam, GPASnapshot, GPAStart, Lecture, Subject, Task
+from .schedule_utils import SCHEDULE_DAYS
 
 
 def _iso(value):
@@ -10,6 +11,7 @@ def _iso(value):
 
 def build_user_export(user):
     """Return a JSON-serializable export containing only records owned by user."""
+    exam_table_exists = Exam._meta.db_table in connection.introspection.table_names()
     subjects = list(Subject.objects.filter(user=user).select_related("course").order_by("pk"))
     subject_ids = [subject.pk for subject in subjects]
     data = {
@@ -42,8 +44,21 @@ def build_user_export(user):
                 "room": lecture.room,
                 "remind_before_minutes": lecture.remind_before_minutes,
             }
-            for lecture in Lecture.objects.filter(subject__user=user).order_by("pk")
+            for lecture in Lecture.objects.filter(subject__user=user, day_of_week__in=SCHEDULE_DAYS).order_by("pk")
         ],
+        "exams": [
+            {
+                "id": exam.pk,
+                "subject_id": exam.subject_id,
+                "kind": exam.kind,
+                "date": _iso(exam.date),
+                "start_time": _iso(exam.start_time),
+                "end_time": _iso(exam.end_time),
+                "room": exam.room,
+                "remind_before_minutes": exam.remind_before_minutes,
+            }
+            for exam in Exam.objects.filter(subject__user=user).order_by("pk")
+        ] if exam_table_exists else [],
         "assessments": [
             {
                 "id": assessment.pk,

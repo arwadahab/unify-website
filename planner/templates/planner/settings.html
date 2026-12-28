@@ -26,7 +26,7 @@
     <p class="settings-joined">Joined {{ user.date_joined|date:"F j, Y" }}</p>
     <dl class="settings-counts">
       <div><dt>Subjects</dt><dd>{{ account_counts.subjects }}</dd></div><div><dt>Credit hours</dt><dd>{{ total_credit_hours|floatformat:"-1" }}</dd></div>
-      <div><dt>Lectures</dt><dd>{{ account_counts.lectures }}</dd></div>
+      <div><dt>Schedule items (Sun–Thu classes + exams)</dt><dd>{{ account_counts.schedule_items }}</dd></div>
       <div><dt>Assessments pending</dt><dd>{{ account_counts.assessments_pending }}</dd></div><div><dt>Assessments done</dt><dd>{{ account_counts.assessments_done }}</dd></div>
       <div><dt>Tasks</dt><dd>{{ account_counts.tasks }}</dd></div><div><dt>Notes</dt><dd>{{ account_counts.notes }}</dd></div>
     </dl>
@@ -54,13 +54,13 @@
     {% if deletion_blocked %}<p class="settings-error">Staff and administrator accounts cannot be deleted from this page.</p>{% else %}
       {% if deletion_error %}<p class="settings-error" role="alert" aria-live="polite">{{ deletion_error }}</p>{% endif %}
       {% if delete_form.errors %}<div class="settings-error" role="alert">{% for field in delete_form %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}</div>{% endif %}
-      <p class="settings-delete-counts">This will delete your account, {{ account_counts.subjects }} subjects, {{ account_counts.lectures }} lectures, {{ account_counts.assessments_pending|add:account_counts.assessments_done }} assessments, {{ account_counts.tasks }} tasks, {{ account_counts.notes }} notes, {{ account_counts.gpa_start }} GPA starting point, and {{ account_counts.gpa_snapshots }} GPA snapshots.</p>
+      <p class="settings-delete-counts">This will delete your account, {{ account_counts.subjects }} subjects, {{ account_counts.schedule_items }} schedule items (classes and exams), {{ account_counts.assessments_pending|add:account_counts.assessments_done }} assessments, {{ account_counts.tasks }} tasks, {{ account_counts.notes }} notes, {{ account_counts.gpa_start }} GPA starting point, and {{ account_counts.gpa_snapshots }} GPA snapshots.</p>
       <button class="subject-danger-button" type="button" data-open-delete>Delete account</button>
       <dialog class="settings-delete-dialog" data-delete-dialog aria-labelledby="delete-dialog-title">
         <form method="post" class="settings-delete-form">
           {% csrf_token %}<input type="hidden" name="form_action" value="delete">
           <h2 id="delete-dialog-title">Delete your account?</h2>
-          <p>This permanently deletes your account, {{ account_counts.subjects }} subjects, {{ account_counts.lectures }} lectures, {{ account_counts.assessments_pending|add:account_counts.assessments_done }} assessments, {{ account_counts.tasks }} tasks, {{ account_counts.notes }} notes, {{ account_counts.gpa_start }} GPA starting point, and {{ account_counts.gpa_snapshots }} GPA snapshots.</p>
+          <p>This permanently deletes your account, {{ account_counts.subjects }} subjects, {{ account_counts.schedule_items }} schedule items (classes and exams), {{ account_counts.assessments_pending|add:account_counts.assessments_done }} assessments, {{ account_counts.tasks }} tasks, {{ account_counts.notes }} notes, {{ account_counts.gpa_start }} GPA starting point, and {{ account_counts.gpa_snapshots }} GPA snapshots.</p>
           {% if deletion_error %}<p class="settings-error" role="alert">{{ deletion_error }}</p>{% endif %}
           {% for field in delete_form %}<div class="settings-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<span class="settings-error">{{ error }}</span>{% endfor %}</div>{% endfor %}
           <div class="settings-dialog-actions"><button class="subject-secondary-button" type="button" data-close-delete>Cancel</button><button class="subject-danger-button" type="submit">Permanently delete</button></div>

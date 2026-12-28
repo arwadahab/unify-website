@@ -1,0 +1,40 @@
+<section class="card">
+  <header class="card-header">
+    <h2>Upcoming exams</h2>
+    <a class="card-link" href="{% url 'schedule_midterms' %}">View schedule <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+  </header>
+  <ul class="deadline-list">
+    {% with exam=upcoming_exams.midterm %}
+      {% if exam %}
+      <li class="deadline-row">
+        <a class="dashboard-deadline-link" href="{{ exam.url }}">
+          <span class="file-icon"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></span>
+          <span class="item-copy">
+            <span class="item-title">{{ exam.subject }}</span>
+            <span class="item-meta">{{ exam.kind }} · {{ exam.due_label }}</span>
+          </span>
+          <span class="badge {{ exam.urgency }}" data-countdown data-due="{{ exam.due_iso }}">{{ exam.countdown }}</span>
+        </a>
+      </li>
+      {% else %}
+      <li class="deadline-row">No upcoming midterm exams.</li>
+      {% endif %}
+    {% endwith %}
+    {% with exam=upcoming_exams.final %}
+      {% if exam %}
+      <li class="deadline-row">
+        <a class="dashboard-deadline-link" href="{{ exam.url }}">
+          <span class="file-icon"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></span>
+          <span class="item-copy">
+            <span class="item-title">{{ exam.subject }}</span>
+            <span class="item-meta">{{ exam.kind }} · {{ exam.due_label }}</span>
+          </span>
+          <span class="badge {{ exam.urgency }}" data-countdown data-due="{{ exam.due_iso }}">{{ exam.countdown }}</span>
+        </a>
+      </li>
+      {% else %}
+      <li class="deadline-row">No upcoming final exams.</li>
+      {% endif %}
+    {% endwith %}
+  </ul>
+</section>

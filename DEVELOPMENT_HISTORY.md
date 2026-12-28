@@ -108,3 +108,21 @@
 - Added a six-second delayed delete with Undo, CSRF-protected POST, and keepalive handling when leaving the page. No model, migration, or database changes were made.
 - Added `NoteKeepTests` for the card UI, owner-only updates and moves, mismatched/foreign selections, unchanged saves, empty body rejection, and owner-only deletion.
 - Validation: 14 focused Notes tests passed and all 114 planner tests pass. JavaScript syntax could not be checked with Node because Node is not installed in this environment; no model, migration, or stored-data changes were made.
+
+## 2026-12-19 — Current-semester Schedule tabs and exams
+
+- Confirmed the Schedule template already had no term selector or “Current semester” quick button; removed only the dead `.schedule-term-*` / `.schedule-current-button` CSS. `?term=` was already ignored and remains ignored. No existing test asserted a removed selector, so no existing test was changed for it.
+- Added one `SCHEDULE_DAYS` constant (Sunday–Thursday) used by the Schedule view, week grid and class form. The Day dropdown shows five options; the server rejects Friday/Saturday on create and edit, and legacy weekend rows get a warning instead of being silently changed. Existing Friday/Saturday rows are untouched and hidden from Schedule; today highlighting stays safe on Friday/Saturday.
+- Confirmed Quizzes & Assignments has no midterm/final type, so added one additive `Exam` model (subject, kind, date, optional start/end time and room) with kind choices/labels in `Exam.Kind`. Created migration `planner.0011_exam` (CreateModel only) without applying it to `db.sqlite3`.
+- Added `/schedule/midterms/` and `/schedule/finals/` beside the unchanged `/schedule/`, with Subjects-style tabs, count badges, active `aria-current`, and “Add class” / “Add exam” buttons. Exam dialog preselects the tab's type; edit/delete reuse the existing dialog and confirmation styling.
+- Added `planner/exams.py` with user-scoped, case-insensitive current-term exam queries and one `exam_badges()` helper for countdown/gap labels, readable dates and time labels. Views and templates only display its output.
+- Added `ScheduleCurrentTermTests` (6) and `ExamScheduleTests` (8): 5-day grid, hidden weekend rows, form validation, current-term case variants, three tabs, ownership, other-term/foreign subjects, invalid kind/times, tab filtering, fixed-date helper cases, card badges and empty states.
+- Read-only audit of `db.sqlite3`: 0 Friday/Saturday lectures, 0 other-term lectures, 28 other-term subjects; nothing currently becomes uneditable. Other features that still include weekend lectures were left unchanged pending a decision.
+- Validation: baseline `manage.py test planner` passed 149 tests; final suite passes 163 tests; `manage.py check` is clean; `node --check` passes for the new exam dialog script. No production migration, data rewrite, or `db.sqlite3` change was run.
+
+## 2026-12-20 — Schedule follow-ups (Fri/Sat scope, dashboard exams, exam reminders)
+
+- Hid Friday/Saturday lectures from schedule-facing surfaces outside the Schedule page: dashboard today's classes, lecture reminders/conflict checks, Notes lecture selectors, subject detail class lists, Settings schedule counts, and user export. Added `visible_lectures_for_term()` / `SCHEDULE_DAYS` filtering; existing Fri/Sat rows remain stored and unchanged.
+- Added a Dashboard "Upcoming exams" card (`planner/_dashboard_exams.html` + `get_upcoming_exams()` / `build_dashboard_context()`), showing the next current-term midterm and next final separately with the existing countdown badge pattern.
+- Added exam reminders. Because `Exam` had no reminder field, added additive nullable `remind_before_minutes` (same choices as lectures) and regenerated unapplied `planner/migrations/0011_exam.py` to include it; no migration was applied and `db.sqlite3` was not changed. Exam reminders fire only when an exam has a start time.
+- Added/updated tests for dashboard upcoming exams, exam reminders, and Fri/Sat hiding on dashboard/reminders. Validation: `./venv/bin/python manage.py test planner` passes (168 tests); `manage.py check` clean.

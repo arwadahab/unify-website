@@ -18,14 +18,15 @@ from django.template import Template, Context
 from django.utils import timezone
 from django.urls import reverse
 
-from .forms import AssessmentForm, LectureForm, NoteForm, ProfileForm, SignUpForm, SubjectForm
+from .forms import AssessmentForm, ExamForm, LectureForm, NoteForm, ProfileForm, SignUpForm, SubjectForm
 from .context_processors import sidebar_term
 from .grades import letter_for_percent
 from .catalog import build_catalog_payload
-from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, ProgramCourse, Subject, Task, UserProfile
+from .models import Assessment, Course, Exam, GPAStart, GPASnapshot, Lecture, Note, ProgramCourse, Subject, Task, UserProfile
 from .assessment_utils import due_date_label, overdue_assessments, upcoming_assessments
+from .exams import exam_badges, exams_for_term
 from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
-from .schedule_utils import DAY_ORDER, find_conflicts, group_by_day, today_lectures
+from .schedule_utils import DAY_ORDER, SCHEDULE_DAYS, find_conflicts, group_by_day, today_lectures
 from .terms import canonical_term, current_term, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours
 from .dashboard_utils import time_left_label
 from .reminder_utils import due_reminders, next_lecture_start
@@ -2330,3 +2331,460 @@ class BrandingTests(TestCase):
         for name in ("unify-logo.png", "unify-logo-white.png", "unify-wordmark.png", "unify-wordmark-white.png", "unify-icon.png", "unify-mark.png"):
             with self.subTest(file=name):
                 self.assertTrue((folder / name).is_file())
+
+
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], CURRENT_TERM="Fall 2027")
+class ScheduleCurrentTermTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="schedule-current", password="test-pass-123")
+        self.other_user = get_user_model().objects.create_user(username="schedule-other", password="test-pass-123")
+        self.client.force_login(self.user)
+
+    def make_subject(self, user, code, term="Fall 2027"):
+        course = Course.objects.create(code=code, name=f"Course {code}", credits=3)
+        return Subject.objects.create(user=user, course=course, term=term)
+
+    def make_lecture(self, subject, day="sun", start="09:00", end="10:00"):
+        return Lecture.objects.create(subject=subject, day_of_week=day, start_time=start, end_time=end)
+
+    def test_no_term_controls_and_term_query_is_ignored(self):
+        subject = self.make_subject(self.user, "TERM101", "fall 2027")
+        self.make_lecture(subject, start="10:00", end="11:00")
+        response = self.client.get(reverse("schedule"), {"term": "Spring 2020"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Course TERM101")
+        self.assertNotContains(response, 'name="term"')
+        self.assertNotContains(response, "schedule-term-form")
+        self.assertNotContains(response, "schedule-current-button")
+        self.assertEqual([day["key"] for day in response.context["day_cards"]], SCHEDULE_DAYS)
+
+    def test_friday_and_saturday_rows_are_hidden_but_not_deleted(self):
+        subject = self.make_subject(self.user, "DAYS101")
+        friday = self.make_lecture(subject, day="fri", start="11:00", end="12:00")
+        saturday = self.make_lecture(subject, day="sat", start="11:00", end="12:00")
+        sunday = self.make_lecture(subject, day="sun", start="09:00", end="10:00")
+
+        response = self.client.get(reverse("schedule"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([day["key"] for day in response.context["day_cards"]], SCHEDULE_DAYS)
+        self.assertNotContains(response, ">Friday<")
+        self.assertNotContains(response, ">Saturday<")
+        self.assertEqual(Lecture.objects.filter(pk__in=[friday.pk, saturday.pk]).count(), 2)
+        friday.refresh_from_db()
+        saturday.refresh_from_db()
+        self.assertEqual((friday.day_of_week, saturday.day_of_week), ("fri", "sat"))
+        self.assertEqual(response.context["lectures_by_day"]["sun"], [sunday])
+
+    def test_day_select_has_five_options_and_server_rejects_weekend(self):
+        subject = self.make_subject(self.user, "FORM101")
+        add_page = self.client.get(reverse("lecture_add"))
+        self.assertEqual(add_page.status_code, 200)
+        self.assertEqual(
+            [value for value, _label in add_page.context["form"].fields["day_of_week"].widget.choices],
+            SCHEDULE_DAYS,
+        )
+        self.assertNotContains(add_page, '<option value="fri"')
+        self.assertNotContains(add_page, '<option value="sat"')
+
+        payload = {
+            "term": "Fall 2027", "subject": subject.pk, "start_time": "09:00",
+            "end_time": "10:00", "room": "", "remind_before_minutes": "",
+        }
+        for day in ("fri", "sat"):
+            with self.subTest(day=day):
+                response = self.client.post(reverse("lecture_add"), {**payload, "day_of_week": day})
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("Choose a weekday between Sunday and Thursday.", response.context["form"].errors["day_of_week"])
+        self.assertEqual(Lecture.objects.count(), 0)
+
+        weekend = self.make_lecture(subject, day="fri", start="13:00", end="14:00")
+        edit_page = self.client.get(reverse("lecture_edit", args=[weekend.pk]))
+        self.assertContains(edit_page, "This class is currently on Friday")
+        edit_response = self.client.post(reverse("lecture_edit", args=[weekend.pk]), {
+            **payload, "day_of_week": "sat",
+        })
+        self.assertIn("Choose a weekday between Sunday and Thursday.", edit_response.context["form"].errors["day_of_week"])
+        weekend.refresh_from_db()
+        self.assertEqual(weekend.day_of_week, "fri")
+
+    def test_classes_use_current_term_case_insensitively_only(self):
+        current = self.make_subject(self.user, "NOW101", "fall 2027")
+        old = self.make_subject(self.user, "OLD101", "Spring 2027")
+        self.make_lecture(current, "mon", "09:00", "10:00")
+        self.make_lecture(old, "tue", "11:00", "12:00")
+        self.make_lecture(self.make_subject(self.other_user, "FOREIGN101"), "wed", "11:00", "12:00")
+
+        response = self.client.get(reverse("schedule"))
+        lectures = [lecture for day in response.context["day_cards"] for lecture in day["lectures"]]
+        self.assertEqual([lecture.subject.course.code for lecture in lectures], ["NOW101"])
+
+    @patch("planner.views.timezone.localdate", return_value=date(2027, 1, 1))  # Friday
+    def test_friday_has_no_highlight_and_does_not_break(self, _localdate):
+        self.make_lecture(self.make_subject(self.user, "FRIDAY101"), "sun")
+        response = self.client.get(reverse("schedule"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "today-day")
+
+    @patch("planner.views.timezone.localdate", return_value=date(2027, 1, 3))  # Sunday
+    def test_sunday_still_highlighted(self, _localdate):
+        self.make_lecture(self.make_subject(self.user, "SUNDAY101"), "sun")
+        response = self.client.get(reverse("schedule"))
+        self.assertContains(response, "today-day")
+        self.assertEqual(response.context["today"], "sun")
+
+
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], CURRENT_TERM="Fall 2027")
+class ExamScheduleTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="exam-owner", password="test-pass-123")
+        self.other_user = get_user_model().objects.create_user(username="exam-other", password="test-pass-123")
+        self.subject = self.make_subject(self.user, "EX101", "EXAM Alpha", "Fall 2027")
+        self.legacy = self.make_subject(self.user, "EX102", "EXAM Legacy", "fall 2027")
+        self.old = self.make_subject(self.user, "EX103", "EXAM Old", "Spring 2027")
+        self.foreign = self.make_subject(self.other_user, "EX104", "EXAM Foreign", "Fall 2027")
+        self.client.force_login(self.user)
+
+    def make_subject(self, user, code, name, term):
+        return Subject.objects.create(
+            user=user, course=Course.objects.create(code=code, name=name, credits=3), term=term,
+        )
+
+    def make_exam(self, subject, kind, exam_date, start=None, end=None, room=""):
+        return Exam.objects.create(
+            subject=subject, kind=kind, date=exam_date,
+            start_time=start, end_time=end, room=room,
+        )
+
+    def exam_payload(self, subject=None, kind=Exam.Kind.MIDTERM, exam_date="2027-12-14", **extra):
+        return {
+            "subject": subject.pk if subject else self.subject.pk,
+            "kind": kind, "date": exam_date, "start_time": "09:00",
+            "end_time": "10:00", "room": "Hall A", **extra,
+        }
+
+    def test_three_tabs_render_with_active_tab_and_counts(self):
+        self.make_exam(self.subject, Exam.Kind.MIDTERM, date(2027, 12, 14))
+        self.make_exam(self.legacy, Exam.Kind.FINAL, date(2027, 12, 20))
+        self.make_exam(self.old, Exam.Kind.MIDTERM, date(2027, 12, 21))
+
+        for url, expected_active in (
+            (reverse("schedule"), "classes"),
+            (reverse("schedule_midterms"), "midterms"),
+            (reverse("schedule_finals"), "finals"),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["tab"], expected_active)
+                self.assertEqual([tab["key"] for tab in response.context["tabs"]], ["classes", "midterms", "finals"])
+                active = [tab for tab in response.context["tabs"] if tab["active"]]
+                self.assertEqual([tab["key"] for tab in active], [expected_active])
+                self.assertContains(response, 'aria-current="page"')
+                self.assertContains(response, 'href="/schedule/"')
+                self.assertContains(response, 'href="/schedule/midterms/"')
+                self.assertContains(response, 'href="/schedule/finals/"')
+                self.assertNotContains(response, "schedule-term-form")
+                self.assertNotContains(response, 'name="term"')
+
+        midterms = self.client.get(reverse("schedule_midterms"))
+        finals = self.client.get(reverse("schedule_finals"))
+        self.assertEqual({tab["key"]: tab.get("count") for tab in midterms.context["tabs"]}, {"classes": None, "midterms": 1, "finals": 1})
+        self.assertEqual({tab["key"]: tab.get("count") for tab in finals.context["tabs"]}, {"classes": None, "midterms": 1, "finals": 1})
+        self.assertEqual([tab["label"] for tab in midterms.context["tabs"]], ["Classes", "Midterms", "Finals"])
+
+    def test_create_edit_delete_are_owner_scoped_and_move_between_tabs(self):
+        next_url = reverse("schedule_midterms")
+        response = self.client.post(
+            reverse("exam_add") + f"?kind=midterm&next={next_url}",
+            self.exam_payload(next=next_url),
+        )
+        self.assertRedirects(response, next_url)
+        exam = Exam.objects.get()
+        self.assertEqual((exam.subject, exam.kind, exam.room), (self.subject, Exam.Kind.MIDTERM, "Hall A"))
+
+        edit_response = self.client.post(
+            reverse("exam_edit", args=[exam.pk]) + f"?next={reverse('schedule_finals')}",
+            self.exam_payload(kind=Exam.Kind.FINAL, next=reverse("schedule_finals")),
+        )
+        self.assertRedirects(edit_response, reverse("schedule_finals"))
+        exam.refresh_from_db()
+        self.assertEqual(exam.kind, Exam.Kind.FINAL)
+        self.assertNotContains(self.client.get(reverse("schedule_midterms")), "EX101")
+        finals = self.client.get(reverse("schedule_finals"))
+        self.assertContains(finals, "EXAM Alpha")
+        self.assertContains(finals, "Final")
+
+        delete_response = self.client.post(
+            reverse("exam_delete", args=[exam.pk]), {"next": reverse("schedule_finals")},
+        )
+        self.assertRedirects(delete_response, reverse("schedule_finals"))
+        self.assertEqual(Exam.objects.count(), 0)
+
+        foreign_exam = self.make_exam(self.foreign, Exam.Kind.MIDTERM, date(2027, 12, 14))
+        self.assertEqual(self.client.get(reverse("exam_edit", args=[foreign_exam.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("exam_edit", args=[foreign_exam.pk]), {}).status_code, 404)
+        self.assertEqual(self.client.post(reverse("exam_delete", args=[foreign_exam.pk])).status_code, 404)
+
+    def test_foreign_and_other_term_subjects_are_rejected(self):
+        for subject in (self.foreign, self.old):
+            with self.subTest(subject=subject.code):
+                response = self.client.post(reverse("exam_add"), self.exam_payload(subject=subject))
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("subject", response.context["form"].errors)
+        self.assertEqual(Exam.objects.count(), 0)
+        form = ExamForm(user=self.user)
+        self.assertEqual(
+            set(form.fields["subject"].queryset.values_list("pk", flat=True)),
+            {self.subject.pk, self.legacy.pk},
+        )
+        self.assertNotIn(self.old.pk, form.fields["subject"].queryset.values_list("pk", flat=True))
+        self.assertNotIn(self.foreign.pk, form.fields["subject"].queryset.values_list("pk", flat=True))
+
+    def test_invalid_kind_and_end_before_start_are_rejected(self):
+        bad_kind = self.client.post(reverse("exam_add"), self.exam_payload(kind="quiz"))
+        self.assertIn("kind", bad_kind.context["form"].errors)
+        bad_times = self.client.post(reverse("exam_add"), self.exam_payload(
+            start_time="11:00", end_time="10:00",
+        ))
+        self.assertIn("End time must be after the start time", bad_times.context["form"].errors["end_time"])
+        self.assertEqual(Exam.objects.count(), 0)
+
+    def test_tabs_show_only_current_term_of_their_own_kind(self):
+        current_midterm = self.make_exam(self.subject, Exam.Kind.MIDTERM, date(2027, 12, 14))
+        legacy_final = self.make_exam(self.legacy, Exam.Kind.FINAL, date(2027, 12, 20))
+        self.make_exam(self.old, Exam.Kind.MIDTERM, date(2027, 12, 21))
+        self.make_exam(self.foreign, Exam.Kind.MIDTERM, date(2027, 12, 22))
+
+        midterms = self.client.get(reverse("schedule_midterms"))
+        midterm_items = [item for week in midterms.context["exam_weeks"] for day in week["days"] for item in day["items"]]
+        midterm_items += [extra["item"] for week in midterms.context["exam_weeks"] for extra in week["weekend_extras"]]
+        self.assertEqual([item["exam"] for item in midterm_items], [current_midterm])
+        self.assertContains(midterms, "EXAM Alpha")
+        self.assertNotContains(midterms, "EXAM Legacy")
+        self.assertNotContains(midterms, "EXAM Old")
+        self.assertNotContains(midterms, "EXAM Foreign")
+
+        finals = self.client.get(reverse("schedule_finals"))
+        final_items = [item for week in finals.context["exam_weeks"] for day in week["days"] for item in day["items"]]
+        final_items += [extra["item"] for week in finals.context["exam_weeks"] for extra in week["weekend_extras"]]
+        self.assertEqual([item["exam"] for item in final_items], [legacy_final])
+        self.assertContains(finals, "EXAM Legacy")
+        self.assertNotContains(finals, "EXAM Alpha")
+        self.assertNotContains(finals, "EXAM Old")
+
+    def test_helper_countdown_gap_sorting_single_and_empty(self):
+        today = date(2027, 12, 10)
+        exams = [
+            Exam(date=date(2027, 12, 22), kind=Exam.Kind.MIDTERM),
+            Exam(date=date(2027, 12, 23), kind=Exam.Kind.MIDTERM, start_time=time(9)),
+            Exam(date=date(2027, 12, 23), kind=Exam.Kind.MIDTERM, start_time=time(10)),
+            Exam(date=date(2027, 12, 28), kind=Exam.Kind.MIDTERM),
+        ]
+        items = exam_badges(exams, today)
+        self.assertEqual(
+            [item["badge_text"] for item in items],
+            ["In 12 days", "1 day after the previous exam", "Same day as the previous exam", "5 days after the previous exam"],
+        )
+        self.assertEqual([item["badge_kind"] for item in items], ["countdown", "gap", "gap", "gap"])
+
+        for exam_date, expected in (
+            (date(2027, 12, 11), "Tomorrow"),
+            (date(2027, 12, 10), "Today"),
+            (date(2027, 12, 9), "Done"),
+        ):
+            with self.subTest(expected=expected):
+                self.assertEqual(exam_badges([Exam(date=exam_date)], today)[0]["badge_text"], expected)
+
+        self.assertEqual(exam_badges([], today), [])
+
+        early = self.make_exam(self.subject, Exam.Kind.MIDTERM, date(2027, 12, 14), time(10), time(11))
+        late = self.make_exam(self.subject, Exam.Kind.MIDTERM, date(2027, 12, 14), time(9), time(10))
+        self.assertEqual(list(exams_for_term(self.user, kind=Exam.Kind.MIDTERM)), [late, early])
+
+    @patch("planner.views.timezone.localdate", return_value=date(2027, 12, 10))
+    def test_cards_show_subject_badge_dates_and_empty_states(self, _localdate):
+        self.make_exam(self.subject, Exam.Kind.MIDTERM, date(2027, 12, 22), time(9), time(10), "Room 5")
+        self.make_exam(self.legacy, Exam.Kind.MIDTERM, date(2027, 12, 23), time(11), time(12))
+
+        response = self.client.get(reverse("schedule_midterms"))
+        self.assertContains(response, "EXAM Alpha")
+        self.assertContains(response, 'class="lecture-kind-badge exam-kind-badge kind-midterm">Midterm')
+        self.assertContains(response, "Wed 22")
+        self.assertContains(response, "Thursday 23 December")
+        self.assertContains(response, "19 – 23 Dec 2027")
+        self.assertContains(response, "09:00 - 10:00")
+        self.assertContains(response, "Room 5")
+        self.assertContains(response, "In 12 days")
+        self.assertContains(response, "1 day after the previous exam")
+        self.assertNotContains(response, "Same day as the previous exam")
+
+        self.assertContains(
+            self.client.get(reverse("schedule_finals")),
+            "No finals in the current semester yet",
+        )
+        self.assertContains(
+            self.client.get(reverse("schedule_midterms") + "?term=Spring%202027"),
+            "In 12 days",
+        )
+
+    def test_empty_midterm_state_and_preselected_type(self):
+        empty = self.client.get(reverse("schedule_midterms"))
+        self.assertContains(empty, "No midterms in the current semester yet")
+        self.assertNotContains(empty, "No midterm exams in the current semester yet")
+        self.assertContains(empty, "Add exam")
+
+        add = self.client.get(reverse("exam_add") + "?kind=final")
+        self.assertEqual(add.context["form"].initial["kind"], Exam.Kind.FINAL)
+        self.assertContains(add, 'value="final" selected')
+
+        ajax = self.client.get(reverse("exam_add") + "?kind=midterm", HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertContains(ajax, "data-ajax-exam-form")
+        invalid = self.client.post(
+            reverse("exam_add"), self.exam_payload(end_time="08:00"),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(invalid.status_code, 422)
+        self.assertContains(invalid, "End time must be after the start time", status_code=422)
+
+    def test_dashboard_shows_upcoming_midterm_and_final_separately(self):
+        self.make_exam(self.subject, Exam.Kind.MIDTERM, date(2027, 12, 22), time(9), time(10))
+        self.make_exam(self.legacy, Exam.Kind.FINAL, date(2027, 12, 25), time(11), time(12))
+        self.make_exam(self.old, Exam.Kind.MIDTERM, date(2027, 12, 1), time(9), time(10))
+        fixed = timezone.make_aware(datetime(2027, 12, 10, 8, 0))
+        with patch("planner.dashboard_utils.timezone.now", return_value=fixed):
+            self.client.force_login(self.user)
+            response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Upcoming exams")
+        self.assertContains(response, "EXAM Alpha")
+        self.assertContains(response, "Midterm")
+        self.assertContains(response, "EXAM Legacy")
+        self.assertContains(response, "Final")
+
+    def test_exam_calendar_helper_groups_weeks_and_weekend_extras(self):
+        today = date(2026, 11, 20)
+        exams = [
+            Exam(date=date(2026, 11, 22), kind=Exam.Kind.MIDTERM, start_time=time(9), end_time=time(10)),  # Sun
+            Exam(date=date(2026, 11, 26), kind=Exam.Kind.MIDTERM, start_time=time(11), end_time=time(12)), # Thu
+            Exam(date=date(2026, 11, 27), kind=Exam.Kind.MIDTERM, start_time=time(8), end_time=time(9)),   # Fri weekend extra
+            Exam(date=date(2026, 12, 7), kind=Exam.Kind.MIDTERM, start_time=time(9), end_time=time(10)),   # Mon (skips empty week)
+            Exam(date=date(2026, 12, 7), kind=Exam.Kind.MIDTERM, start_time=time(13), end_time=time(14)),  # same day later
+        ]
+        from .exams import exam_calendar
+        weeks = exam_calendar(exams, today)
+
+        self.assertEqual(len(weeks), 3)
+        self.assertEqual([w["heading"] for w in weeks], ["22 – 26 Nov 2026", "29 Nov – 3 Dec 2026", "6 – 10 Dec 2026"])
+        self.assertEqual([d["key"] for d in weeks[0]["days"]], ["sun", "mon", "tue", "wed", "thu"])
+        self.assertEqual([d["name"] for d in weeks[0]["days"]], ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"])
+        self.assertEqual([d["day_number"] for d in weeks[0]["days"]], ["22", "23", "24", "25", "26"])
+        self.assertEqual([d["header_label"] for d in weeks[0]["days"]], ["Sun 22", "Mon 23", "Tue 24", "Wed 25", "Thu 26"])
+        self.assertEqual(weeks[0]["days"][0]["items"][0]["badge_text"], "In 2 days")
+        self.assertEqual(weeks[0]["days"][4]["items"][0]["badge_text"], "4 days after the previous exam")
+        self.assertEqual(len(weeks[0]["weekend_extras"]), 1)
+        self.assertEqual(weeks[0]["weekend_extras"][0]["date_label"], "Fri 27 Nov")
+        self.assertEqual(weeks[0]["weekend_extras"][0]["item"]["badge_text"], "1 day after the previous exam")
+        self.assertFalse(weeks[1]["has_exams"])
+        self.assertEqual(weeks[1]["weekend_extras"], [])
+        self.assertTrue(weeks[2]["has_exams"])
+        self.assertEqual([i["exam"].start_time for i in weeks[2]["days"][1]["items"]], [time(9), time(13)])
+        self.assertEqual(weeks[2]["days"][1]["items"][1]["badge_text"], "Same day as the previous exam")
+
+        single = exam_calendar([Exam(date=date(2027, 1, 3), kind=Exam.Kind.FINAL)], date(2027, 1, 1))
+        self.assertEqual(len(single), 1)
+        self.assertEqual(single[0]["heading"], "3 – 7 Jan 2027")
+        self.assertEqual(single[0]["days"][0]["header_label"], "Sun 3")
+        self.assertTrue(single[0]["days"][0]["is_today"] is False)
+
+        self.assertEqual(exam_calendar([], today), [])
+
+        boundary = exam_calendar([
+            Exam(date=date(2026, 12, 31), kind=Exam.Kind.FINAL, start_time=time(9)),
+            Exam(date=date(2027, 1, 2), kind=Exam.Kind.FINAL, start_time=time(9)),
+        ], date(2026, 12, 30))
+        # Sat Jan 2 belongs to the Sunday-start week that begins Dec 27, so it
+        # appears as a weekend extra in that same week (not a hidden/second week).
+        self.assertEqual([w["heading"] for w in boundary], ["27 – 31 Dec 2026"])
+        self.assertEqual(boundary[0]["days"][4]["items"][0]["badge_text"], "Tomorrow")
+        self.assertEqual(boundary[0]["weekend_extras"][0]["date_label"], "Sat 2 Jan")
+        self.assertEqual(boundary[0]["weekend_extras"][0]["item"]["badge_text"], "2 days after the previous exam")
+
+    @patch("planner.views.timezone.localdate", return_value=date(2027, 12, 22))
+    def test_exam_calendar_highlights_today_and_places_exams_in_columns(self, _localdate):
+        self.make_exam(self.subject, Exam.Kind.MIDTERM, date(2027, 12, 22), time(9), time(10), "Hall 1")
+        self.make_exam(self.legacy, Exam.Kind.MIDTERM, date(2027, 12, 23), time(11), time(12))
+        self.make_exam(self.old, Exam.Kind.MIDTERM, date(2027, 12, 1))  # other term hidden
+        other = self.make_exam(self.foreign, Exam.Kind.MIDTERM, date(2027, 12, 22))
+
+        response = self.client.get(reverse("schedule_midterms"))
+        self.assertContains(response, "exam-week-block")
+        self.assertContains(response, "19 – 23 Dec 2027")
+        self.assertContains(response, 'aria-label="Wednesday 22 December"')
+        self.assertContains(response, "today-day")
+        self.assertContains(response, "Today")
+        self.assertContains(response, "Sun 19")
+        self.assertContains(response, "Thu 23")
+        # exam in correct column (Wed) and not foreign/other term
+        self.assertContains(response, "EXAM Alpha")
+        self.assertContains(response, "EXAM Legacy")
+        self.assertNotContains(response, "EXAM Old")
+        self.assertNotContains(response, "EXAM Foreign")
+        # action icons beside card text (same structure class)
+        self.assertContains(response, "lecture-card-actions exam-card-actions")
+        self.assertNotContains(response, "exam-card-side")
+
+        # today highlight only when today in visible week
+        with patch("planner.views.timezone.localdate", return_value=date(2027, 11, 1)):
+            no_today = self.client.get(reverse("schedule_midterms"))
+        self.assertNotContains(no_today, "today-day")
+
+    @patch("planner.views.timezone.localdate", return_value=date(2027, 12, 10))
+    def test_weekend_exam_is_shown_as_extra_not_hidden(self, _localdate):
+        self.make_exam(self.subject, Exam.Kind.FINAL, date(2027, 12, 25), time(9), time(10), "Lab 2")  # Sat
+        response = self.client.get(reverse("schedule_finals"))
+        self.assertContains(response, "EXAM Alpha")
+        self.assertContains(response, "Sat 25 Dec")
+        self.assertContains(response, "exam-weekend-row")
+        self.assertContains(response, "In 15 days")
+        self.assertNotContains(response, "EXAM Old")
+        self.assertContains(response, reverse("schedule_midterms"))
+        self.assertContains(response, reverse("schedule_finals"))
+
+    def test_dashboard_hides_weekend_lectures_but_keeps_rows(self):
+        Lecture.objects.create(subject=self.subject, day_of_week="fri", start_time=time(9), end_time=time(10), room="F")
+        fixed = timezone.make_aware(datetime(2027, 12, 17, 8, 0))  # Friday
+        with patch("planner.dashboard_utils.timezone.now", return_value=fixed):
+            self.client.force_login(self.user)
+            response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "No classes today.")
+        self.assertNotContains(response, ">F<")
+        self.assertTrue(Lecture.objects.filter(subject=self.subject, day_of_week="fri").exists())
+
+    def test_weekend_lecture_reminder_is_not_due(self):
+        now = timezone.make_aware(datetime(2027, 12, 17, 8, 50))  # Friday
+        Lecture.objects.create(subject=self.subject, day_of_week="fri", start_time=time(9, 0), end_time=time(10, 0), remind_before_minutes=10)
+        self.assertEqual(due_reminders(self.user, now=now), [])
+
+    def test_exam_reminders_are_due_and_user_scoped(self):
+        now = timezone.make_aware(datetime(2027, 12, 20, 8, 50))
+        exam = Exam.objects.create(
+            subject=self.subject, kind=Exam.Kind.MIDTERM, date=date(2027, 12, 20),
+            start_time=time(9, 0), remind_before_minutes=10,
+        )
+        Exam.objects.create(
+            subject=self.foreign, kind=Exam.Kind.MIDTERM, date=date(2027, 12, 20),
+            start_time=time(9, 0), remind_before_minutes=10,
+        )
+        reminders = due_reminders(self.user, now=now)
+        self.assertEqual(len(reminders), 1)
+        self.assertIn("exam-", reminders[0]["key"])
+        self.assertIn("EXAM Alpha", reminders[0]["title"])
+        self.assertIn(reverse("schedule_midterms"), reminders[0]["url"])
+
+    def test_exam_reminder_requires_start_time(self):
+        now = timezone.make_aware(datetime(2027, 12, 20, 8, 50))
+        Exam.objects.create(
+            subject=self.subject, kind=Exam.Kind.FINAL, date=date(2027, 12, 20),
+            start_time=None, remind_before_minutes=10,
+        )
+        self.assertEqual(due_reminders(self.user, now=now), [])

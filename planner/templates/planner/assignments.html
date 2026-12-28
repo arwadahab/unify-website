@@ -1,6 +1,6 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/assignments.css' %}"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/assignments.css' %}?v=3"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}">{% endblock %}
 {% block content %}
 <section class="assessment-page">
   <header class="assessment-heading"><div><h1>Quizzes &amp; Assignments</h1><p>Keep track of upcoming coursework and deadlines. <span class="assessment-term-label">{{ current_term_name }}</span></p></div><div class="assessment-heading-actions"><span class="assessment-pending-count"><strong>{{ pending_count }}</strong> pending</span>{% if not no_subjects_in_term %}<a class="assessment-add-button" href="{% url 'assessment_add' %}?next={{ safe_next|urlencode }}" data-assessment-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add</a>{% endif %}</div></header>

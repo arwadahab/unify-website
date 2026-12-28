@@ -5,9 +5,10 @@
 <div class="dashboard-grid">
   {% include 'planner/_dashboard_lectures.html' %}
   {% include 'planner/_dashboard_gpa.html' %}
+  {% include 'planner/_dashboard_exams.html' %}
   {% include 'planner/_dashboard_deadlines_stacked.html' %}
-  {% include 'planner/_dashboard_tasks_stacked.html' %}
   {% include 'planner/_dashboard_notes.html' %}
+  {% include 'planner/_dashboard_tasks_stacked.html' %}
 </div>
 {% endblock %}
-{% block extra_js %}<script defer src="{% static 'planner/js/countdown.js' %}"></script>{% endblock %}
+{% block extra_js %}<script defer src="{% static 'planner/js/countdown.js' %}"></script><script defer src="{% static 'planner/js/dashboard_gpa.js' %}"></script>{% endblock %}
