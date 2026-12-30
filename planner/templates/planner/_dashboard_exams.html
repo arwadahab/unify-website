@@ -16,8 +16,6 @@
           <span class="badge {{ exam.urgency }}" data-countdown data-due="{{ exam.due_iso }}">{{ exam.countdown }}</span>
         </a>
       </li>
-      {% else %}
-      <li class="deadline-row">No upcoming midterm exams.</li>
       {% endif %}
     {% endwith %}
     {% with exam=upcoming_exams.final %}
