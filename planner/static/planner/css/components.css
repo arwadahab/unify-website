@@ -32,7 +32,8 @@
 .lecture-room { color: var(--color-muted); font-size: 10px; white-space: nowrap; }
 .lecture-room i { margin-right: 5px; font-size: 13px; }
 .gpa-card {
-  min-height: 330px; padding: 21px; color: #fff;
+  width: 100%; height: 165px; min-height: 165px; align-self: start;
+  padding: 11px; color: #fff;
   background: linear-gradient(145deg, var(--primary-dark), var(--primary));
   border: 0; box-shadow: 0 12px 24px rgba(92, 16, 16, .12);
 }
@@ -42,11 +43,12 @@
   padding: 4px 8px; border-radius: 7px; background: rgba(255,255,255,.14);
   color: #f7e9e9; font-size: 10px; font-weight: 700;
 }
-.gpa-number { margin: 22px 0 2px; font-size: 46px; line-height: 1; font-weight: 800; letter-spacing: -2px; }
-.gpa-message { margin: 10px 0 20px; font-size: 10px; color: #f7e9e9; }
+.gpa-number { margin: 11px 0 1px; font-size: 46px; line-height: 1; font-weight: 800; letter-spacing: -2px; }
+.gpa-reveal-button { margin: 11px 0 1px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
+.gpa-message { margin: 5px 0 10px; font-size: 10px; color: #f7e9e9; }
 .gpa-card .progress-track { height: 5px; background: rgba(255,255,255,.2); }
 .gpa-card .progress-fill { width: 82%; background: #fff; }
-.gpa-card .card-link { display: inline-block; margin-top: 20px; color: #fff; }
+.gpa-card .card-link { display: inline-block; margin-top: 10px; color: #fff; }
 .deadline-row {
   display: flex; align-items: center; gap: 12px; min-height: 78px;
   border-bottom: 1px solid #eff2f6;

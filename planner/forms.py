@@ -7,9 +7,9 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from .account_utils import get_user_code, normalize_student_code
-from .models import Assessment, GPAStart, Lecture, Note, Subject, UserProfile
+from .models import Assessment, Exam, GPAStart, Lecture, Note, Subject, UserProfile
 from .grades import GRADE_CHOICES, POINTS, points_for
-from .schedule_utils import find_conflicts
+from .schedule_utils import DAY_LABELS, SCHEDULE_DAYS, find_conflicts
 from .terms import canonical_term, current_term, current_term_subjects, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key
 
 
@@ -132,6 +132,12 @@ class LectureForm(forms.ModelForm):
         widget=forms.Select(attrs={"aria-label": "Class type", "required": "required"}),
     )
     subject = SubjectChoiceField(queryset=Subject.objects.none(), error_messages={"invalid_choice": "Choose a subject from the current term."})
+    # Validation keeps every stored choice so legacy Friday/Saturday rows can be
+    # edited; the visible widget is restricted to the Schedule's five days below.
+    day_of_week = forms.ChoiceField(
+        choices=Lecture.DAY_CHOICES,
+        widget=forms.Select(attrs={"aria-label": "Day"}),
+    )
     term = forms.CharField(widget=forms.HiddenInput)
     remind_before_minutes = forms.TypedChoiceField(
         choices=Lecture.REMINDER_CHOICES,
@@ -163,12 +169,30 @@ class LectureForm(forms.ModelForm):
             self.initial["subject"] = locked_subject
         self.fields["subject"].queryset = subjects
         self.fields["subject"].error_messages["invalid_choice"] = f"Choose a subject from the current term ({current_term()})."
+        self.fields["subject"].widget.choices = [
+            ("", "Choose a subject"),
+            *[(subject.pk, f"{subject.course.code} - {subject.course.name}") for subject in subjects],
+        ]
+        self.fields["day_of_week"].widget.choices = [
+            (day, DAY_LABELS[day]) for day in SCHEDULE_DAYS
+        ]
         self.fields["kind"].initial = self.instance.kind or Lecture.KIND_LECTURE
         self.fields["term"].initial = self.term
         self.conflicts = []
 
+    @property
+    def day_requires_change(self):
+        instance = getattr(self, "instance", None)
+        return bool(instance and instance.pk and instance.day_of_week not in SCHEDULE_DAYS)
+
     def clean_kind(self):
         return self.cleaned_data.get("kind") or self.instance.kind or Lecture.KIND_LECTURE
+
+    def clean_day_of_week(self):
+        day = self.cleaned_data.get("day_of_week")
+        if day not in SCHEDULE_DAYS:
+            raise forms.ValidationError("Choose a weekday between Sunday and Thursday.")
+        return day
 
     def clean(self):
         cleaned_data = super().clean()
@@ -187,6 +211,69 @@ class LectureForm(forms.ModelForm):
                 end_time,
                 exclude_id=self.instance.pk,
             ))
+        return cleaned_data
+
+
+class ExamForm(forms.ModelForm):
+    kind = forms.ChoiceField(
+        choices=Exam.Kind.choices,
+        required=True,
+        widget=forms.Select(attrs={"aria-label": "Exam type", "required": "required"}),
+    )
+    subject = SubjectChoiceField(
+        queryset=Subject.objects.none(),
+        error_messages={"invalid_choice": "Choose a subject from the current term."},
+    )
+    remind_before_minutes = forms.TypedChoiceField(
+        choices=Lecture.REMINDER_CHOICES,
+        coerce=lambda value: int(value) if value else None,
+        empty_value=None,
+        required=False,
+    )
+
+    class Meta:
+        model = Exam
+        fields = ("subject", "kind", "date", "start_time", "end_time", "room", "remind_before_minutes")
+        widgets = {
+            "date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "start_time": forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
+            "end_time": forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
+        }
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+        subjects = current_term_subjects(user)
+        self.fields["subject"].queryset = subjects
+        self.fields["subject"].widget.choices = [
+            ("", "Choose a subject"),
+            *[(subject.pk, f"{subject.course.code} - {subject.course.name}") for subject in subjects],
+        ]
+        self.fields["subject"].error_messages["invalid_choice"] = f"Choose a subject from the current term ({current_term()})."
+        if not self.is_bound and not self.instance.pk:
+            self.initial.setdefault("kind", Exam.Kind.MIDTERM)
+
+    def clean_kind(self):
+        kind = self.cleaned_data.get("kind")
+        if kind not in dict(Exam.Kind.choices):
+            raise forms.ValidationError("Choose a valid exam type.")
+        return kind
+
+    def clean_subject(self):
+        subject = self.cleaned_data.get("subject")
+        if subject:
+            if subject.user_id != self.user.pk:
+                raise forms.ValidationError("Choose one of your subjects.")
+            if not is_current_term(subject.term):
+                raise forms.ValidationError(f"Choose a subject from the current term ({current_term()}).")
+        return subject
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start_time = cleaned_data.get("start_time")
+        end_time = cleaned_data.get("end_time")
+        if start_time and end_time and end_time <= start_time:
+            self.add_error("end_time", "End time must be after the start time")
         return cleaned_data
 
 

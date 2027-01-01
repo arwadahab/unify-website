@@ -12,8 +12,9 @@ from django.utils import timezone
 
 from .assessment_utils import upcoming_assessments
 from .dashboard_utils import dashboard_due_label
-from .schedule_utils import WEEKDAY_TO_DAY, lectures_for_term
+from .schedule_utils import SCHEDULE_DAYS, WEEKDAY_TO_DAY, lectures_for_term
 from .terms import current_term, filter_term_queryset
+from .models import Task
 
 
 def next_lecture_start(lecture, now):
@@ -37,7 +38,10 @@ def _is_due(start, minutes, now):
 
 def lecture_reminders(user, now):
     reminders = []
-    lectures = lectures_for_term(user, current_term()).filter(remind_before_minutes__isnull=False)
+    lectures = lectures_for_term(user, current_term()).filter(
+        remind_before_minutes__isnull=False,
+        day_of_week__in=SCHEDULE_DAYS,
+    )
     for lecture in lectures:
         start = next_lecture_start(lecture, now)
         if start is None or not _is_due(start, lecture.remind_before_minutes, now):
@@ -50,6 +54,30 @@ def lecture_reminders(user, now):
             "body": f"Starts {dashboard_due_label(start)}{room}",
             "url": reverse("schedule"),
             "starts_at": start.isoformat(),
+        })
+    return reminders
+
+
+def exam_reminders(user, now):
+    reminders = []
+    from django.db import connection
+    from .models import Exam
+    if Exam._meta.db_table not in connection.introspection.table_names():
+        return reminders
+    exams = filter_term_queryset(
+        Exam.objects.filter(subject__user=user, remind_before_minutes__isnull=False, start_time__isnull=False),
+        current_term(), field="subject__term",
+    ).select_related("subject", "subject__course")
+    for exam in exams:
+        start = timezone.make_aware(datetime.combine(exam.date, exam.start_time))
+        if not _is_due(start, exam.remind_before_minutes, now):
+            continue
+        reminders.append({
+            "key": f"exam-{exam.pk}-{timezone.localtime(start).isoformat()}",
+            "title": f"{exam.get_kind_display()}: {exam.subject.course.name}",
+            "body": f"{exam.subject.course.code} · {dashboard_due_label(start)}",
+            "url": reverse("schedule_midterms") if exam.kind == Exam.Kind.MIDTERM else reverse("schedule_finals"),
+            "starts_at": timezone.localtime(start).isoformat(),
         })
     return reminders
 
@@ -75,9 +103,37 @@ def assessment_reminders(user, now):
     return reminders
 
 
+def task_reminders(user, now):
+    reminders = []
+    tasks = Task.objects.filter(
+        user=user,
+        is_done=False,
+        due_at__isnull=False,
+        remind_before_minutes__isnull=False,
+        due_at__gte=now,
+    )
+    for task in tasks:
+        if not _is_due(task.due_at, task.remind_before_minutes, now):
+            continue
+        due = timezone.localtime(task.due_at)
+        reminders.append({
+            "key": f"task-{task.pk}-{due.isoformat()}",
+            "title": f"Task: {task.title}",
+            "body": f"Due {dashboard_due_label(due)}",
+            "url": reverse("todo"),
+            "starts_at": due.isoformat(),
+        })
+    return reminders
+
+
 def due_reminders(user, now=None):
     """All reminders for this user that are due now, soonest first."""
     now = now or timezone.now()
-    reminders = lecture_reminders(user, now) + assessment_reminders(user, now)
+    reminders = (
+        lecture_reminders(user, now)
+        + assessment_reminders(user, now)
+        + exam_reminders(user, now)
+        + task_reminders(user, now)
+    )
     reminders.sort(key=lambda reminder: reminder["starts_at"])
     return reminders

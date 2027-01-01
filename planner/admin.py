@@ -1,10 +1,28 @@
+from django.conf import settings
 from django.contrib import admin
-from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, ProgramCourse, Subject, Task
+from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, ProgramCourse, SemesterConfig, Subject, Task
 
 admin.site.register(Task)
 admin.site.register(Lecture)
 admin.site.register(GPAStart)
 admin.site.register(GPASnapshot)
+
+
+@admin.register(SemesterConfig)
+class SemesterConfigAdmin(admin.ModelAdmin):
+    fields = ("start_date", "duration_weeks")
+
+    def has_add_permission(self, request):
+        return not SemesterConfig.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_changeform_initial_data(self, request):
+        initial = super().get_changeform_initial_data(request)
+        initial.setdefault("start_date", settings.SEMESTER_START.isoformat())
+        initial.setdefault("duration_weeks", settings.SEMESTER_WEEKS)
+        return initial
 
 
 @admin.register(Course)

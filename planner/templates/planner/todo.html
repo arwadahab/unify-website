@@ -1,6 +1,28 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/todo.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/todo.css' %}?v=10"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}?v=4"><style>
+  .todo-confirm-dialog { width: min(390px, calc(100vw - 30px)); padding: 23px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 24px 80px rgba(20,16,20,.22); }
+  .todo-confirm-dialog::backdrop { background: rgba(31,24,29,.4); }
+  .todo-confirm-dialog h2 { margin: 0; font-size: 19px; }
+  .todo-confirm-dialog p { margin: 9px 0 20px; color: var(--text-muted); font-size: 13px; }
+  .todo-confirm-actions { display: flex; justify-content: flex-end; gap: 9px; }
+  .todo-confirm-actions button { min-height: 38px; padding: 0 14px; border-radius: 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .todo-cancel-delete { color: var(--text); background: var(--surface); border: 1px solid var(--border); }
+  .todo-cancel-delete:hover { border-color: var(--primary); }
+  .todo-confirm-delete { color: #fff; background: var(--primary); border: 1px solid var(--primary); }
+  .todo-confirm-delete:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+  .todo-confirm-actions button:focus-visible { outline: 3px solid var(--primary-light); outline-offset: 2px; }
+  .todo-selection-toolbar { display: flex; justify-content: flex-end; min-height: 36px; margin: 0 0 10px; }
+  .todo-select-toggle, .todo-select-all, .todo-cancel-selection, .todo-bulk-delete { min-height: 36px; padding: 0 13px; border-radius: 9px; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .todo-select-toggle, .todo-select-all, .todo-cancel-selection { color: var(--primary); background: var(--surface); border: 1px solid var(--border); }
+  .todo-selection-controls { display: flex; align-items: center; gap: 8px; }
+  .todo-selection-controls[hidden], .task-select-checkbox[hidden] { display: none; }
+  .todo-selection-controls form { margin: 0; }
+  .todo-bulk-delete { color: #fff; background: var(--primary); border: 1px solid var(--primary); }
+  .todo-bulk-delete:disabled { opacity: .5; cursor: not-allowed; }
+  .task-select-checkbox { width: 19px; height: 19px; margin: 0 1px 0 0; accent-color: var(--primary); cursor: pointer; }
+  .todo-row:has(.task-menu-button[aria-expanded="true"]) { z-index: 10; }
+</style>{% endblock %}
 {% block content %}
 <section class="todo-page" aria-label="To-do list">
   <header class="todo-heading">
@@ -12,7 +34,19 @@
     {% csrf_token %}<input type="hidden" name="action" value="add">
     <span class="add-icon" aria-hidden="true">+</span>
     <input class="todo-input" type="text" name="title" maxlength="150" placeholder="What do you need to do?" aria-label="Task title" required>
-    <select name="priority" aria-label="Priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+    <div class="priority-picker">
+      <select class="priority-native" name="priority" aria-label="Priority" aria-hidden="true" tabindex="-1"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+      <button class="priority-trigger" type="button" aria-label="Priority: Medium" aria-haspopup="menu" aria-expanded="false"><span>Medium</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
+      <div class="priority-menu" role="menu" hidden>
+        <button type="button" role="menuitemradio" aria-checked="false" data-priority="low">Low</button>
+        <button type="button" role="menuitemradio" aria-checked="true" data-priority="medium">Medium</button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-priority="high">High</button>
+      </div>
+    </div>
+    <select class="task-reminder-select" name="remind_before_minutes" aria-label="Reminder" disabled>
+      <option value="">No reminder</option><option value="10">10 min before</option><option value="15">15 min before</option><option value="30">30 min before</option><option value="60">1 hour before</option><option value="120">2 hours before</option><option value="1440">1 day before</option>
+    </select>
+    <input class="todo-due-input" type="datetime-local" name="due_at" aria-label="Due date and time" title="Due date and time" data-picker-compact>
     <button class="add-button" type="submit">Add task</button>
   </form>
 
@@ -22,20 +56,34 @@
     <a class="todo-tab {% if status == 'done' %}active{% endif %}" href="{% url 'todo' %}?status=done">Done <span>{{ counts.done }}</span></a>
   </nav>
 
+  <div class="todo-selection-toolbar">
+    <button class="todo-select-toggle" type="button" data-toggle-task-selection aria-pressed="false">Select tasks</button>
+    <div class="todo-selection-controls" data-task-selection-controls hidden>
+      <button class="todo-select-all" type="button" data-select-all-tasks>Select all</button>
+      <form method="post" id="bulk-delete-form" data-bulk-delete-form>
+        {% csrf_token %}<input type="hidden" name="action" value="delete_many">
+        <button class="todo-bulk-delete" type="submit" data-bulk-delete-button disabled>Delete selected (<span data-selected-task-count>0</span>)</button>
+      </form>
+      <button class="todo-cancel-selection" type="button" data-cancel-task-selection>Cancel</button>
+    </div>
+  </div>
+
   <ul class="todo-list">
     {% for task in tasks %}
     <li class="todo-row {% if task.is_done %}is-done{% endif %}">
+      <input class="task-select-checkbox" type="checkbox" name="task_ids" value="{{ task.id }}" form="bulk-delete-form" aria-label="Select {{ task.title }} for deletion" hidden>
       <form method="post" class="toggle-form">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="task_id" value="{{ task.id }}"><button class="todo-check" type="submit" aria-label="{% if task.is_done %}Mark {{ task.title }} pending{% else %}Mark {{ task.title }} done{% endif %}">{% if task.is_done %}✓{% endif %}</button></form>
       <strong class="todo-title">{{ task.title }}</strong>
       <div class="todo-meta">
         {# Add the subject pill here when a Subject model is available. #}
         {% if task.due_at %}<span class="due-label"><i class="fa-regular fa-calendar" aria-hidden="true"></i>{{ task.due_label }}</span>{% endif %}
+        {% if task.remind_before_minutes %}<span class="task-reminder-label" title="Reminder: {{ task.get_remind_before_minutes_display }}" aria-label="Reminder: {{ task.get_remind_before_minutes_display }}"><i class="fa-regular fa-bell" aria-hidden="true"></i></span>{% endif %}
         <span class="priority-pill priority-{{ task.priority }}">{{ task.get_priority_display }}</span>
         <div class="task-menu-wrap">
           <button class="task-menu-button" type="button" aria-label="More options for {{ task.title }}" aria-expanded="false">•••</button>
           <div class="task-menu" hidden>
             <a href="{% url 'task_edit' task.id %}">Edit</a>
-            <form method="post" onsubmit="return confirm('Delete this task?');">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="task_id" value="{{ task.id }}"><button type="submit">Delete</button></form>
+            <form method="post" data-delete-task-form>{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="task_id" value="{{ task.id }}"><button type="submit">Delete</button></form>
           </div>
         </div>
       </div>
@@ -44,8 +92,70 @@
     <li class="todo-empty">{% if status == 'done' %}No completed tasks yet. Check off a task when you finish it.{% elif status == 'pending' %}You’re all caught up. Add a task whenever you’re ready.{% else %}No tasks yet. Add your first task above to get started.{% endif %}</li>
     {% endfor %}
   </ul>
+  <dialog class="todo-confirm-dialog" id="task-delete-dialog" aria-labelledby="task-delete-title" aria-describedby="task-delete-description">
+    <h2 id="task-delete-title">Delete this task?</h2>
+    <p id="task-delete-description">This task will be permanently removed.</p>
+    <div class="todo-confirm-actions">
+      <button class="todo-cancel-delete" type="button" data-cancel-task-delete>Cancel</button>
+      <button class="todo-confirm-delete" type="button" data-confirm-task-delete>Delete</button>
+    </div>
+  </dialog>
 </section>
 <script>
+  const taskDeleteDialog = document.getElementById('task-delete-dialog');
+  let taskFormToDelete = null;
+  const deleteTitle = document.getElementById('task-delete-title');
+  const deleteDescription = document.getElementById('task-delete-description');
+  const taskSelectionControls = document.querySelector('[data-task-selection-controls]');
+  const taskSelectionToggle = document.querySelector('[data-toggle-task-selection]');
+  const taskCheckboxes = [...document.querySelectorAll('.task-select-checkbox')];
+  const selectedTaskCount = document.querySelector('[data-selected-task-count]');
+  const bulkDeleteButton = document.querySelector('[data-bulk-delete-button]');
+  const updateSelectedCount = () => {
+    const count = taskCheckboxes.filter((checkbox) => checkbox.checked).length;
+    selectedTaskCount.textContent = String(count);
+    bulkDeleteButton.disabled = count === 0;
+  };
+  taskSelectionToggle.addEventListener('click', () => {
+    const selecting = taskSelectionControls.hidden;
+    taskSelectionControls.hidden = !selecting;
+    taskSelectionToggle.hidden = selecting;
+    taskSelectionToggle.setAttribute('aria-pressed', String(selecting));
+    taskCheckboxes.forEach((checkbox) => { checkbox.hidden = !selecting; });
+  });
+  taskCheckboxes.forEach((checkbox) => checkbox.addEventListener('change', updateSelectedCount));
+  document.querySelector('[data-select-all-tasks]').addEventListener('click', () => {
+    taskCheckboxes.forEach((checkbox) => { checkbox.checked = true; });
+    updateSelectedCount();
+  });
+  document.querySelector('[data-cancel-task-selection]').addEventListener('click', () => {
+    taskCheckboxes.forEach((checkbox) => { checkbox.checked = false; checkbox.hidden = true; });
+    updateSelectedCount();
+    taskSelectionControls.hidden = true;
+    taskSelectionToggle.hidden = false;
+    taskSelectionToggle.setAttribute('aria-pressed', 'false');
+  });
+  document.querySelectorAll('[data-delete-task-form], [data-bulk-delete-form]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      taskFormToDelete = form;
+      const isBulkDelete = form.matches('[data-bulk-delete-form]');
+      const count = taskCheckboxes.filter((checkbox) => checkbox.checked).length;
+      deleteTitle.textContent = isBulkDelete ? `Delete ${count} selected task${count === 1 ? '' : 's'}?` : 'Delete this task?';
+      deleteDescription.textContent = isBulkDelete ? 'The selected tasks will be permanently removed.' : 'This task will be permanently removed.';
+      document.querySelectorAll('.task-menu').forEach((item) => { item.hidden = true; });
+      document.querySelectorAll('.task-menu-button').forEach((item) => item.setAttribute('aria-expanded', 'false'));
+      taskDeleteDialog.showModal();
+    });
+  });
+  document.querySelector('[data-cancel-task-delete]').addEventListener('click', () => taskDeleteDialog.close());
+  document.querySelector('[data-confirm-task-delete]').addEventListener('click', () => {
+    if (taskFormToDelete) taskFormToDelete.submit();
+  });
+  taskDeleteDialog.addEventListener('click', (event) => {
+    if (event.target === taskDeleteDialog) taskDeleteDialog.close();
+  });
+  taskDeleteDialog.addEventListener('close', () => { taskFormToDelete = null; });
   document.querySelectorAll('.task-menu-button').forEach((button) => {
     button.addEventListener('click', () => {
       const menu = button.nextElementSibling;
@@ -63,4 +173,7 @@
     }
   });
 </script>
+<script src="{% static 'planner/js/datetime_picker.js' %}?v=4" defer></script>
+<script src="{% static 'planner/js/todo_priority.js' %}?v=1" defer></script>
+<script src="{% static 'planner/js/task_reminder.js' %}?v=1" defer></script>
 {% endblock %}

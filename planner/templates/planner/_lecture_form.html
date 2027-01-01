@@ -14,6 +14,9 @@
       <p>You can save anyway if this overlap is intentional.</p>
     </div>
   {% endif %}
+  {% if form.day_requires_change %}
+    <div class="lecture-day-warning" role="alert">This class is currently on {{ form.instance.get_day_of_week_display }}. Choose a weekday between Sunday and Thursday.</div>
+  {% endif %}
   <div class="lecture-form-fields">
     <div class="subject-form-field {% if form.kind.errors %}has-error{% endif %}">
       <label for="{{ form.kind.id_for_label }}">Type</label>{{ form.kind }}

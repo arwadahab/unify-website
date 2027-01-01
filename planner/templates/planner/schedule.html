@@ -1,34 +1,62 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}?v=2"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}">{% endblock %}
 {% block content %}
 <section class="schedule-page">
   <div class="page-intro schedule-intro">
-    <div><h1>Schedule</h1><p>Your weekly class schedule</p></div>
+    <div><h1>Schedule</h1><p>{% if tab == 'classes' %}Your weekly class schedule{% else %}Your exam schedule{% endif %}</p></div>
     <div class="schedule-toolbar">
-      {% if has_subjects %}<a class="subject-primary-button schedule-add-button" href="{% url 'lecture_add' %}?next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add class</a>{% endif %}
+      <a class="subject-primary-button schedule-add-button" href="{{ add_url }}{% if tab == 'classes' %}?next={{ safe_next|urlencode }}{% else %}?kind={{ exam_kind }}&amp;next={{ safe_next|urlencode }}{% endif %}" {% if tab == 'classes' %}data-lecture-dialog{% else %}data-exam-dialog{% endif %}><i class="fa-solid fa-plus" aria-hidden="true"></i> {{ add_label }}</a>
     </div>
   </div>
 
-  {% if not has_subjects %}
-    <section class="schedule-empty card"><span class="schedule-empty-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><h2>Add your {{ current_term_name }} subjects first</h2><p>Add subjects to this term before scheduling lectures.</p><a class="subject-primary-button" href="{% url 'subjects' %}">Go to Subjects</a></section>
+  <nav class="subject-tabs schedule-tabs" aria-label="Schedule views">
+    {% for item in tabs %}
+      <a class="subject-tab {% if item.active %}active{% endif %}" href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}>{{ item.label }}{% if item.key != 'classes' %} <span>{{ item.count }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+
+  {% if tab == 'classes' %}
+    {% if not has_subjects %}
+      <section class="schedule-empty card"><span class="schedule-empty-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><h2>Add your {{ current_term_name }} subjects first</h2><p>Add subjects to this term before scheduling lectures.</p><a class="subject-primary-button" href="{% url 'subjects' %}">Go to Subjects</a></section>
+    {% else %}
+      {% if not any_lectures %}<section class="schedule-empty card"><h2>No classes yet</h2><p>Add classes to see your week here.</p><a class="subject-primary-button" href="{% url 'lecture_add' %}?next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add class</a></section>{% endif %}
+      <div class="schedule-week">
+        {% for day in day_cards %}
+          <section class="schedule-day {% if day.key == today %}today-day{% endif %}" aria-labelledby="schedule-{{ day.key }}">
+            <header class="schedule-day-heading"><h2 id="schedule-{{ day.key }}">{{ day.label }}</h2>{% if day.key == today %}<span>Today</span>{% endif %}</header>
+            <div class="schedule-day-lectures">
+              {% for lecture in day.lectures %}{% include 'planner/_lecture_card.html' %}{% empty %}<p class="no-lectures">No lectures</p>{% endfor %}
+            </div>
+          </section>
+        {% endfor %}
+      </div>
+    {% endif %}
   {% else %}
-    {% if not any_lectures %}<section class="schedule-empty card"><h2>No classes yet</h2><p>Add classes to see your week here.</p><a class="subject-primary-button" href="{% url 'lecture_add' %}?next={{ safe_next|urlencode }}" data-lecture-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add class</a></section>{% endif %}
-    <div class="schedule-week">
-      {% for day in day_cards %}
-        <section class="schedule-day {% if day.key == today %}today-day{% endif %}" aria-labelledby="schedule-{{ day.key }}">
-          <header class="schedule-day-heading"><h2 id="schedule-{{ day.key }}">{{ day.label }}</h2>{% if day.key == today %}<span>Today</span>{% endif %}</header>
-          <div class="schedule-day-lectures">
-            {% for lecture in day.lectures %}{% include 'planner/_lecture_card.html' %}{% empty %}<p class="no-lectures">No lectures</p>{% endfor %}
-          </div>
-        </section>
-      {% endfor %}
-    </div>
+    {% if exam_days %}
+      <div class="exam-calendar">
+        <div class="schedule-week exam-week-grid">
+          {% for day in exam_days %}
+            <section class="schedule-day exam-day {% if day.is_today %}today-day{% endif %}" aria-label="{{ day.aria_label }}">
+              <header class="schedule-day-heading exam-day-heading"><h3>{{ day.header_label }}</h3>{% if day.is_today %}<span>Today</span>{% endif %}</header>
+              <div class="schedule-day-lectures exam-day-items">
+                {% for item in day.items %}{% include 'planner/_exam_card.html' %}{% endfor %}
+              </div>
+            </section>
+          {% endfor %}
+        </div>
+      </div>
+    {% else %}
+      <section class="schedule-empty card"><span class="schedule-empty-icon"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></span><h2>{{ empty_message }}</h2><p>Add an exam to see it here with a countdown.</p><a class="subject-primary-button" href="{% url 'exam_add' %}?kind={{ exam_kind }}&amp;next={{ safe_next|urlencode }}" data-exam-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add exam</a></section>
+    {% endif %}
   {% endif %}
+
   {% include 'planner/_lecture_dialogs.html' %}
+  {% include 'planner/_exam_dialogs.html' %}
   {% include 'planner/_note_dialogs.html' %}
 </section>
 <script src="{% static 'planner/js/lecture_dialog.js' %}" defer></script>
+<script src="{% static 'planner/js/exam_dialog.js' %}?v=2" defer></script>
 <script src="{% static 'planner/js/note_dialog.js' %}" defer></script>
 <script src="{% static 'planner/js/datetime_picker.js' %}" defer></script>
 {% endblock %}

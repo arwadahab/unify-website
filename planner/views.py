@@ -18,16 +18,17 @@ from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.dateparse import parse_datetime
 
-from .forms import AssessmentForm, DeleteAccountForm, GPAStartForm, GPASnapshotForm, LectureForm, NoteForm, ProfileForm, SignUpForm, SubjectForm
+from .forms import AssessmentForm, DeleteAccountForm, ExamForm, GPAStartForm, GPASnapshotForm, LectureForm, NoteForm, ProfileForm, SignUpForm, SubjectForm
 from .grades import GRADE_CHOICES, POINTS, counts_in_gpa, points_for
 from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
-from .models import Assessment, Course, GPAStart, GPASnapshot, Lecture, Note, Subject, Task, UserProfile
+from .models import Assessment, Course, Exam, GPAStart, GPASnapshot, Lecture, Note, SemesterConfig, Subject, Task, UserProfile
 from .assessment_utils import upcoming_assessments
 from .catalog import build_catalog_payload
-from .schedule_utils import DAY_LABELS, DAY_ORDER, WEEKDAY_TO_DAY, group_by_day, lectures_for_term
+from .schedule_utils import DAY_LABELS, DAY_ORDER, SCHEDULE_DAYS, WEEKDAY_TO_DAY, group_by_day, lectures_for_term, visible_lectures_for_term
 from .terms import canonical_term, current_term, current_term_subjects, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours, unique_terms
 from .dashboard_utils import build_dashboard_context
 from .export_utils import build_user_export
+from .exams import EXAM_TABS, exam_badges, exam_calendar, exams_for_term
 from .reminder_utils import due_reminders
 
 NAV_ITEMS = [
@@ -64,15 +65,20 @@ def page(request, page_name):
 def _account_counts(user):
     subject_ids = Subject.objects.filter(user=user).values("pk")
     note_table_exists = Note._meta.db_table in connection.introspection.table_names()
+    exam_table_exists = Exam._meta.db_table in connection.introspection.table_names()
+    schedule_lecture_count = Lecture.objects.filter(subject__user=user, day_of_week__in=SCHEDULE_DAYS).count()
+    exam_count = Exam.objects.filter(subject__user=user).count() if exam_table_exists else 0
     return {
         "subjects": Subject.objects.filter(user=user).count(),
-        "lectures": Lecture.objects.filter(subject__user=user).count(),
+        "lectures": schedule_lecture_count,
         "assessments_pending": Assessment.objects.filter(subject__user=user, status=Assessment.Status.PENDING).count(),
         "assessments_done": Assessment.objects.filter(subject__user=user, status=Assessment.Status.DONE).count(),
         "tasks": Task.objects.filter(user=user).count(),
         "notes": Note.objects.filter(user=user, subject_id__in=subject_ids).count() if note_table_exists else 0,
         "gpa_snapshots": GPASnapshot.objects.filter(user=user).count(),
         "gpa_start": GPAStart.objects.filter(user=user).count(),
+        "exams": exam_count,
+        "schedule_items": schedule_lecture_count + exam_count,
     }
 
 
@@ -102,6 +108,7 @@ def settings_page(request):
                     return redirect("login")
                 deletion_error = "The password you entered is incorrect. Your account was not deleted."
 
+    semester = SemesterConfig.objects.first()
     context = {
         "active_page": "settings",
         "page_title": "Settings",
@@ -113,8 +120,8 @@ def settings_page(request):
         "account_counts": _account_counts(request.user),
         "total_credit_hours": total_subject_credit_hours(request.user),
         "current_term_name": current_term(),
-        "semester_start": django_settings.SEMESTER_START,
-        "semester_weeks": django_settings.SEMESTER_WEEKS,
+        "semester_start": semester.start_date if semester else django_settings.SEMESTER_START,
+        "semester_weeks": semester.duration_weeks if semester else django_settings.SEMESTER_WEEKS,
         "deletion_blocked": request.user.is_staff or request.user.is_superuser,
     }
     return render(request, "planner/settings.html", context)
@@ -143,7 +150,7 @@ def notes_list(request):
     if selected_subject not in subject_ids:
         selected_subject = ""
 
-    lectures = Lecture.objects.filter(subject__user=request.user, subject_id=selected_subject).select_related(
+    lectures = Lecture.objects.filter(subject__user=request.user, subject_id=selected_subject, day_of_week__in=SCHEDULE_DAYS).select_related(
         "subject", "subject__course",
     ).order_by("day_of_week", "start_time") if selected_subject else Lecture.objects.none()
     selected_lecture = request.GET.get("lecture", "")
@@ -310,35 +317,158 @@ def note_delete(request, note_id):
 
 
 @login_required
-def schedule(request):
+def schedule(request, tab="classes"):
+    if tab != "classes" and tab not in EXAM_TABS:
+        raise Http404("Unknown schedule tab")
+
+    term = current_term()
     subjects = current_term_subjects(request.user)
-    selected_term = current_term()
-    grouped = group_by_day(lectures_for_term(request.user, current_term()).annotate(
-        notes_count=Count("notes", filter=Q(notes__user=request.user, notes__subject__user=request.user)),
-    ))
-    today = WEEKDAY_TO_DAY[timezone.localdate().weekday()]
-    day_cards = [
-        {"key": day, "label": DAY_LABELS[day], "lectures": grouped[day]}
-        for day in DAY_ORDER
-    ]
-    safe_next = reverse("schedule")
-    return render(request, "planner/schedule.html", {
-        "days": DAY_ORDER,
-        "day_cards": day_cards,
-        "day_labels": DAY_LABELS,
-        "lectures_by_day": grouped,
-        "any_lectures": any(grouped.values()),
-        "today": today,
-        "selected_term": selected_term,
-        "current_term_name": current_term(),
+    tabs = [{
+        "key": "classes",
+        "label": "Classes",
+        "url": reverse("schedule"),
+        "active": tab == "classes",
+    }]
+    for key, config in EXAM_TABS.items():
+        tabs.append({
+            "key": key,
+            "label": config["label"],
+            "url": reverse(f"schedule_{key}"),
+            "count": exams_for_term(request.user, term, config["kind"]).count(),
+            "active": tab == key,
+        })
+
+    context = {
+        "tabs": tabs,
+        "tab": tab,
+        "add_label": "Add class" if tab == "classes" else "Add exam",
+        "add_url": reverse("lecture_add") if tab == "classes" else reverse("exam_add"),
+        "safe_next": reverse("schedule") if tab == "classes" else request.get_full_path(),
+        "selected_term": term,
+        "current_term_name": term,
         "subjects": subjects,
         "has_subjects": subjects.exists(),
-        "safe_next": safe_next,
         "active_page": "schedule",
         "page_title": "Schedule",
-        "page_subtitle": "Your weekly class schedule",
+        "page_subtitle": "Your weekly class schedule" if tab == "classes" else "Your exam schedule",
         "nav_items": NAV_ITEMS,
-    })
+    }
+
+    if tab == "classes":
+        grouped = group_by_day(visible_lectures_for_term(request.user, term).annotate(
+            notes_count=Count("notes", filter=Q(notes__user=request.user, notes__subject__user=request.user)),
+        ))
+        context.update({
+            "days": SCHEDULE_DAYS,
+            "day_cards": [
+                {"key": day, "label": DAY_LABELS[day], "lectures": grouped[day]}
+                for day in SCHEDULE_DAYS
+            ],
+            "day_labels": DAY_LABELS,
+            "lectures_by_day": grouped,
+            "any_lectures": any(grouped.values()),
+            "today": WEEKDAY_TO_DAY[timezone.localdate().weekday()],
+        })
+    else:
+        config = EXAM_TABS[tab]
+        exams = list(exams_for_term(request.user, term, config["kind"]))
+        today = timezone.localdate()
+        now = timezone.localtime().replace(year=today.year, month=today.month, day=today.day)
+        exam_weeks = exam_calendar(exams, now)
+        exam_days = []
+        for week in exam_weeks:
+            exam_days.extend(week["days"])
+            for extra in week["weekend_extras"]:
+                exam_days.append({
+                    "header_label": extra["date_label"],
+                    "aria_label": extra["aria_label"],
+                    "is_today": extra["item"]["exam"].date == today,
+                    "items": [extra["item"]],
+                })
+        context.update({
+            "exam_tab": config,
+            "exam_kind": config["kind"],
+            "exam_weeks": exam_weeks,
+            "exam_days": exam_days,
+            "today": WEEKDAY_TO_DAY[today.weekday()] if today.weekday() in (6, 0, 1, 2, 3) else None,
+            "today_date": today,
+            "empty_message": config["empty_message"],
+        })
+    return render(request, "planner/schedule.html", context)
+
+
+@login_required
+def exam_add(request):
+    kind = request.GET.get("kind", "")
+    if kind not in dict(Exam.Kind.choices):
+        kind = Exam.Kind.MIDTERM
+    next_url = _safe_next(request, default=reverse("schedule"))
+
+    if request.method == "POST":
+        form = ExamForm(request.POST, user=request.user)
+        if form.is_valid():
+            form.save()
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"ok": True, "redirect": next_url})
+            return redirect(next_url)
+        return _exam_form_response(
+            request, form, next_url=next_url, kind=kind,
+            status=422 if request.headers.get("X-Requested-With") == "XMLHttpRequest" else 200,
+        )
+
+    form = ExamForm(user=request.user, initial={"kind": kind})
+    return _exam_form_response(request, form, next_url=next_url, kind=kind)
+
+
+@login_required
+def exam_edit(request, exam_id):
+    exam = get_object_or_404(
+        Exam.objects.select_related("subject", "subject__course"),
+        pk=exam_id,
+        subject__user=request.user,
+    )
+    next_url = _safe_next(request, default=reverse("schedule"))
+
+    if request.method == "POST":
+        form = ExamForm(request.POST, instance=exam, user=request.user)
+        if form.is_valid():
+            form.save()
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"ok": True, "redirect": next_url})
+            return redirect(next_url)
+        return _exam_form_response(
+            request, form, next_url=next_url, kind=exam.kind,
+            status=422 if request.headers.get("X-Requested-With") == "XMLHttpRequest" else 200,
+        )
+
+    form = ExamForm(instance=exam, user=request.user)
+    return _exam_form_response(request, form, next_url=next_url, kind=exam.kind)
+
+
+@login_required
+@require_POST
+def exam_delete(request, exam_id):
+    exam = get_object_or_404(Exam, pk=exam_id, subject__user=request.user)
+    next_url = _safe_next(request)
+    exam.delete()
+    return redirect(next_url)
+
+
+def _exam_form_response(request, form, *, next_url, kind=None, status=200):
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    template = "planner/_exam_form.html" if is_ajax else "planner/exam_form.html"
+    label = dict(Exam.Kind.choices).get(kind, "Exam")
+    return render(request, template, {
+        "form": form,
+        "drawer": is_ajax,
+        "form_action": request.get_full_path(),
+        "next_url": next_url,
+        "kind": kind,
+        "page_title": f"Edit {label.lower()}" if form.instance.pk else f"Add {label.lower()}",
+        "page_subtitle": "Update the exam details" if form.instance.pk else "Add an exam to your schedule",
+        "active_page": "schedule",
+        "nav_items": NAV_ITEMS,
+    }, status=status)
 
 
 @login_required
@@ -733,7 +863,16 @@ def task_list(request):
                 due_at = parse_datetime(request.POST.get("due_at", ""))
                 if due_at and timezone.is_naive(due_at):
                     due_at = timezone.make_aware(due_at)
-                Task.objects.create(user=request.user, title=title, priority=priority, due_at=due_at)
+                try:
+                    remind_before = int(request.POST.get("remind_before_minutes", ""))
+                except (TypeError, ValueError):
+                    remind_before = None
+                if remind_before not in dict(Task.REMINDER_CHOICES) or not due_at:
+                    remind_before = None
+                Task.objects.create(
+                    user=request.user, title=title, priority=priority, due_at=due_at,
+                    remind_before_minutes=remind_before,
+                )
         elif action == "toggle":
             task = get_object_or_404(Task, id=task_id, user=request.user)
             task.is_done = not task.is_done
@@ -741,6 +880,9 @@ def task_list(request):
         elif action == "delete":
             task = get_object_or_404(Task, id=task_id, user=request.user)
             task.delete()
+        elif action == "delete_many":
+            task_ids = [value for value in request.POST.getlist("task_ids") if value.isdecimal()]
+            Task.objects.filter(user=request.user, id__in=task_ids).delete()
         return redirect("todo")
 
     user_tasks = Task.objects.filter(user=request.user)
@@ -774,11 +916,18 @@ def task_edit(request, task_id):
         due_at = parse_datetime(request.POST.get("due_at", ""))
         if due_at and timezone.is_naive(due_at):
             due_at = timezone.make_aware(due_at)
+        try:
+            remind_before = int(request.POST.get("remind_before_minutes", ""))
+        except (TypeError, ValueError):
+            remind_before = None
+        if remind_before not in dict(Task.REMINDER_CHOICES) or not due_at:
+            remind_before = None
         if title and priority in dict(Task.PRIORITY_CHOICES):
             task.title = title
             task.priority = priority
             task.due_at = due_at
-            task.save(update_fields=["title", "priority", "due_at"])
+            task.remind_before_minutes = remind_before
+            task.save(update_fields=["title", "priority", "due_at", "remind_before_minutes"])
             return redirect("todo")
     return render(request, "planner/task_edit.html", {
         "task": task, "due_value": timezone.localtime(task.due_at).strftime("%Y-%m-%dT%H:%M") if task.due_at else "",
@@ -842,6 +991,7 @@ def subject_detail(request, subject_id):
     lectures_by_day = group_by_day(Lecture.objects.filter(
         subject=subject,
         subject__user=request.user,
+        day_of_week__in=SCHEDULE_DAYS,
     ).select_related("subject", "subject__course").annotate(
         notes_count=Count("notes", filter=Q(notes__user=request.user, notes__subject__user=request.user)),
     ))

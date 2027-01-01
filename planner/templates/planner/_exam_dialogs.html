@@ -1,0 +1,15 @@
+<dialog class="lecture-dialog exam-dialog" id="exam-dialog" aria-label="Exam details">
+  <div class="lecture-dialog-content" id="exam-dialog-content"></div>
+</dialog>
+<dialog class="lecture-confirm-dialog" id="exam-confirm-dialog" aria-labelledby="exam-confirm-title">
+  <h2 id="exam-confirm-title">Delete this exam?</h2>
+  <p>This exam will be removed from your schedule.</p>
+  <div class="lecture-confirm-actions">
+    <button class="subject-secondary-button" type="button" data-cancel-exam-delete>Cancel</button>
+    <form method="post" id="exam-confirm-form">
+      {% csrf_token %}
+      <input type="hidden" name="next" id="exam-delete-next">
+      <button class="subject-danger-button" type="submit">Delete</button>
+    </form>
+  </div>
+</dialog>

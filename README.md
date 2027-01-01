@@ -127,14 +127,14 @@ unify/
 
 - [x] Project proposal
 - [x] Design (logo, colors, wireframes)
-- [ ] Authentication
-- [ ] Lecture schedule
-- [ ] Deadlines tracker
-- [ ] To-do list
-- [ ] GPA calculator
-- [ ] Notes per subject
-- [ ] Notifications
-- [ ] Testing and final presentation
+- [x] Authentication
+- [x] Lecture schedule
+- [x] Deadlines tracker
+- [x] To-do list
+- [x] GPA calculator
+- [x] Notes per subject
+- [x] Notifications
+- [x] Testing and final presentation
 
 ## Team
 

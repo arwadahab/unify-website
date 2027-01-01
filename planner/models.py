@@ -19,8 +19,20 @@ class Task(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     title = models.CharField(max_length=150)
     PRIORITY_CHOICES = [("low", "Low"), ("medium", "Medium"), ("high", "High")]
+    REMINDER_CHOICES = [
+        (None, "No reminder"),
+        (10, "10 minutes before"),
+        (15, "15 minutes before"),
+        (30, "30 minutes before"),
+        (60, "1 hour before"),
+        (120, "2 hours before"),
+        (1440, "1 day before"),
+    ]
     priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default="medium")
     due_at = models.DateTimeField(blank=True, null=True)
+    remind_before_minutes = models.PositiveSmallIntegerField(
+        null=True, blank=True, choices=REMINDER_CHOICES,
+    )
     is_done = models.BooleanField(default=False)
 
     def __str__(self):
@@ -34,6 +46,26 @@ class Task(models.Model):
         from .assessment_utils import due_date_label
 
         return due_date_label(self.due_at)
+
+
+class SemesterConfig(models.Model):
+    start_date = models.DateField(default=settings.SEMESTER_START, verbose_name="Semester start date")
+    duration_weeks = models.PositiveSmallIntegerField(
+        default=settings.SEMESTER_WEEKS,
+        validators=[MinValueValidator(1), MaxValueValidator(52)],
+        verbose_name="Semester length in weeks",
+    )
+
+    class Meta:
+        verbose_name = "semester settings"
+        verbose_name_plural = "semester settings"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Semester starts {self.start_date} ({self.duration_weeks} weeks)"
 
 
 class Course(models.Model):
@@ -291,6 +323,38 @@ class Assessment(models.Model):
         from .assessment_utils import due_date_label
 
         return due_date_label(self.due_at, overdue=self.is_overdue)
+
+
+class Exam(models.Model):
+    class Kind(models.TextChoices):
+        MIDTERM = "midterm", "Midterm"
+        FINAL = "final", "Final"
+
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="exams")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    date = models.DateField()
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    room = models.CharField(max_length=50, blank=True)
+    remind_before_minutes = models.PositiveSmallIntegerField(
+        null=True, blank=True, choices=Lecture.REMINDER_CHOICES,
+    )
+
+    class Meta:
+        ordering = ["date", "start_time", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(start_time__isnull=True)
+                    | models.Q(end_time__isnull=True)
+                    | models.Q(end_time__gt=models.F("start_time"))
+                ),
+                name="exam_end_after_start_when_both_set",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} — {self.subject} — {self.date}"
 
 
 class Note(models.Model):

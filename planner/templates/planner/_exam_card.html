@@ -1,0 +1,18 @@
+<article class="lecture-card exam-calendar-card {{ item.exam.subject.accent }}{% if compact %} exam-calendar-card-compact{% endif %}">
+  <span class="lecture-accent-strip" aria-hidden="true"></span>
+  <div class="lecture-card-copy exam-calendar-card-copy">
+    <span class="lecture-kind-badge exam-kind-badge kind-{{ item.exam.kind }}">{{ item.exam.get_kind_display }}</span>
+    <strong>{{ item.exam.subject.name }}</strong>
+    <span class="lecture-card-code">{{ item.exam.subject.code }}</span>
+    <span class="exam-badge {{ item.badge_kind }}">{{ item.badge_text }}</span>
+    {% if item.time_label %}<span class="lecture-card-time">{{ item.time_label }}</span>{% endif %}
+    {% if item.exam.room %}<span class="lecture-card-room"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ item.exam.room }}</span>{% endif %}
+  </div>
+  <div class="lecture-card-actions exam-card-actions">
+    <a class="subject-icon-button" href="{% url 'exam_edit' item.exam.id %}?next={{ safe_next|urlencode }}" data-exam-dialog aria-label="Edit {{ item.exam.subject.name }} {{ item.exam.get_kind_display|lower }}" title="Edit exam"><i class="fa-solid fa-pencil" aria-hidden="true"></i></a>
+    <form method="post" action="{% url 'exam_delete' item.exam.id %}" class="lecture-delete-form exam-delete-form">
+      {% csrf_token %}<input type="hidden" name="next" value="{{ safe_next }}">
+      <button class="subject-icon-button" type="submit" data-confirm-exam-delete aria-label="Delete {{ item.exam.subject.name }} {{ item.exam.get_kind_display|lower }}" title="Delete exam"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+    </form>
+  </div>
+</article>

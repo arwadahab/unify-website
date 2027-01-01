@@ -35,3 +35,15 @@ Open. The visible “Lost password?” link is currently a `#lost-password` plac
 ## KI-14 — Schedule class types require migration
 
 Sections and labs use the existing Lecture table with the new `kind` field. Back up `db.sqlite3` and run `python manage.py migrate planner 0010_lecture_kind` before using class types in the project database. Existing lecture rows receive the default kind `lecture`.
+
+## KI-15 — Friday/Saturday classes hidden from schedule-facing surfaces
+
+The Schedule grid and class form use Sunday–Thursday only. Dashboard today’s classes, lecture reminders, conflict checks, Notes lecture selectors, subject detail class lists, Settings schedule counts, and user export now also ignore Friday/Saturday lecture rows. Existing Friday/Saturday rows remain stored/unchanged (read-only audit found 0).
+
+## KI-16 — Exam migration requires manual application
+
+The exam tabs and exam reminders depend on additive migration `planner.0011_exam` (Exam table including optional `remind_before_minutes`). It was regenerated during follow-up work and was not applied to `db.sqlite3`; back up the database and run `python manage.py migrate planner 0011_exam` when ready. No model field choices were changed and no existing rows were rewritten.
+
+## KI-17 — Other-term subjects are not offered in Schedule/Exam forms
+
+A read-only audit found 28 subjects outside `Fall 2027` (8 Fall 2025, 6 Spring 2025, 6 Fall 2026, 6 Spring 2026, 2 Summer 2026) for two users. None has a lecture or exam, so nothing currently becomes uneditable. The Subject select on the class and exam dialogs lists current-semester subjects only; the legacy class-form validation path still accepts an existing old-term subject so prior behavior and tests remain intact.

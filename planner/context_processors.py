@@ -2,12 +2,14 @@ from django.conf import settings
 from django.utils import timezone
 
 from .account_utils import get_user_code
+from .models import SemesterConfig
 
 
 def sidebar_term(request):
     today = timezone.localdate()
-    start = settings.SEMESTER_START
-    weeks = settings.SEMESTER_WEEKS
+    semester = SemesterConfig.objects.first()
+    start = semester.start_date if semester else settings.SEMESTER_START
+    weeks = semester.duration_weeks if semester else settings.SEMESTER_WEEKS
     days_from_start = (today - start).days
     user_code = get_user_code(getattr(request, "user", None))
 

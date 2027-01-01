@@ -12,7 +12,9 @@
     const wrapper = document.createElement('div'); wrapper.className = 'dt-picker';
     input.parentNode.insertBefore(wrapper, input); wrapper.append(input);
     input.classList.add('dt-native');
-    const trigger = document.createElement('button'); trigger.type = 'button'; trigger.className = 'dt-trigger'; trigger.setAttribute('aria-haspopup', 'dialog'); trigger.setAttribute('aria-expanded', 'false'); trigger.textContent = '▦  Pick a date and time';
+    const compact = input.hasAttribute('data-picker-compact');
+    const trigger = document.createElement('button'); trigger.type = 'button'; trigger.className = 'dt-trigger'; trigger.setAttribute('aria-haspopup', 'dialog'); trigger.setAttribute('aria-expanded', 'false');
+    if (!compact) trigger.textContent = '▦  Pick a date and time';
     const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'dt-clear'; clear.setAttribute('aria-label', 'Clear date and time'); clear.textContent = '×';
     const panel = document.createElement('div'); panel.className = 'dt-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Choose date and time'); panel.hidden = true;
     wrapper.append(trigger, clear, panel);
@@ -62,7 +64,17 @@
       selected = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m);
       timeTouched = true; view = selected; sync(); build();
     };
-    const sync = () => { trigger.textContent = selected ? `▦  ${label(selected)}` : '▦  Pick a date and time'; clear.hidden = !selected; input.value = selected ? format(selected) : ''; input.dispatchEvent(new Event('change', { bubbles: true })); };
+    const sync = () => {
+      const accessibleLabel = selected ? `Change due date and time, selected ${label(selected)}` : 'Pick due date and time';
+      if (compact) {
+        trigger.innerHTML = '<i class="fa-regular fa-calendar" aria-hidden="true"></i>';
+        trigger.setAttribute('aria-label', accessibleLabel);
+        trigger.title = accessibleLabel;
+      } else {
+        trigger.textContent = selected ? `▦  ${label(selected)}` : '▦  Pick a date and time';
+      }
+      clear.hidden = compact || !selected; input.value = selected ? format(selected) : ''; input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
     const build = () => {
       const month = view.getMonth(), year = view.getFullYear();
       const first = new Date(year, month, 1); const start = new Date(year, month, 1 - first.getDay());
@@ -70,8 +82,22 @@
     };
     const open = () => {
       view = selected || new Date(); build(); panel.hidden = false; trigger.setAttribute('aria-expanded','true');
-      // Scroll the whole panel into view, so the month heading is not cut off inside a dialog.
-      panel.scrollIntoView({ block: 'nearest' });
+      if (compact) {
+        if (window.scrollX) window.scrollTo(0, window.scrollY);
+        const bounds = wrapper.getBoundingClientRect();
+        const panelHeight = panel.getBoundingClientRect().height;
+        if (window.innerHeight - bounds.bottom < panelHeight + 8 && bounds.top > panelHeight + 8) {
+          panel.style.top = 'auto';
+          panel.style.bottom = 'calc(100% + 6px)';
+        } else {
+          panel.style.top = 'calc(100% + 6px)';
+          panel.style.bottom = 'auto';
+        }
+      } else {
+        panel.style.top = 'calc(100% + 6px)';
+        panel.style.bottom = 'auto';
+        panel.scrollIntoView({ block: 'nearest' });
+      }
       panel.querySelector('.dt-day[tabindex="0"]')?.focus({ preventScroll: true });
     };
     const close = () => { panel.hidden = true; trigger.setAttribute('aria-expanded','false'); trigger.focus(); };
