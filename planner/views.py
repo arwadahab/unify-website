@@ -373,7 +373,8 @@ def schedule(request, tab="classes"):
         config = EXAM_TABS[tab]
         exams = list(exams_for_term(request.user, term, config["kind"]))
         today = timezone.localdate()
-        exam_weeks = exam_calendar(exams, today)
+        now = timezone.localtime().replace(year=today.year, month=today.month, day=today.day)
+        exam_weeks = exam_calendar(exams, now)
         exam_days = []
         for week in exam_weeks:
             exam_days.extend(week["days"])
@@ -879,6 +880,9 @@ def task_list(request):
         elif action == "delete":
             task = get_object_or_404(Task, id=task_id, user=request.user)
             task.delete()
+        elif action == "delete_many":
+            task_ids = [value for value in request.POST.getlist("task_ids") if value.isdecimal()]
+            Task.objects.filter(user=request.user, id__in=task_ids).delete()
         return redirect("todo")
 
     user_tasks = Task.objects.filter(user=request.user)

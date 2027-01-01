@@ -2,8 +2,6 @@ from django.db import connection
 from django.utils import timezone
 
 from .assessment_utils import overdue_assessments, upcoming_assessments
-from datetime import datetime
-
 from .gpa_utils import gpa_summary, round_gpa, with_starting_point
 from .exams import exams_for_term
 from .models import Exam, GPAStart, Note, Subject, Task
@@ -105,29 +103,30 @@ def get_upcoming_deadlines(user):
 
 
 def get_upcoming_exams(user):
-    """One upcoming midterm and one upcoming final (current term, separate)."""
-    now = timezone.now()
+    """Return the next two current-term exams in chronological order."""
+    now = timezone.localtime()
     today = now.date()
-    result = {"midterm": None, "final": None}
+    current_time = now.time().replace(tzinfo=None)
+    result = {"items": []}
     if Exam._meta.db_table not in connection.introspection.table_names():
         return result
-    for kind, key in ((Exam.Kind.MIDTERM, "midterm"), (Exam.Kind.FINAL, "final")):
-        exam = exams_for_term(user, current_term(), kind).filter(date__gte=today).order_by("date", "start_time", "pk").first()
-        if not exam:
-            continue
-        due = timezone.make_aware(datetime.combine(exam.date, exam.start_time or datetime.min.time()))
+    exams = exams_for_term(user, current_term()).filter(date__gte=today).order_by("date", "start_time", "pk")[:2]
+    for exam in exams:
         due_label = f"{exam.date.strftime('%a, %b')} {exam.date.day}"
         if exam.start_time:
             due_label = f"{due_label} · {_time_label(exam.start_time)}"
-        result[key] = {
+        days = (exam.date - today).days
+        exam_done_today = days == 0 and exam.end_time and current_time >= exam.end_time
+        countdown = "Done" if exam_done_today else "Today" if days == 0 else "Tomorrow" if days == 1 else f"In {days} days"
+        urgency = "gray" if exam_done_today else "red" if days <= 1 else "yellow" if days <= 3 else "gray"
+        result["items"].append({
             "subject": f"{exam.subject.course.code} · {exam.subject.course.name}",
             "kind": exam.get_kind_display(),
             "due_label": due_label,
-            "due_iso": timezone.localtime(due).isoformat(),
-            "countdown": time_left_label(due, now)[0],
-            "urgency": time_left_label(due, now)[1],
-            "url": "/schedule/midterms/" if kind == Exam.Kind.MIDTERM else "/schedule/finals/",
-        }
+            "countdown": countdown,
+            "urgency": urgency,
+            "url": "/schedule/midterms/" if exam.kind == Exam.Kind.MIDTERM else "/schedule/finals/",
+        })
     return result
 
 

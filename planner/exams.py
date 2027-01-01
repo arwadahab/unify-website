@@ -1,5 +1,5 @@
 """Shared helpers for the current-semester exam tabs and their date badges."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.utils.formats import date_format, time_format
 
@@ -86,17 +86,29 @@ def _week_heading(start, end):
     return f"{_short_date(start)} {start.year} – {_short_date(end)} {end.year}"
 
 
-def exam_badges(exams, today):
+def exam_badges(exams, now):
     """Attach display values to an already sorted list of exams.
 
-    The first exam counts down to ``today``; later exams show the gap from the
-    previous exam in the same tab. No date arithmetic happens in templates.
+    Completed exams show ``Done`` once their end time passes. Otherwise, the
+    first exam counts down and later exams show the gap from the previous one.
+    A date-only argument remains supported for calendar-only callers.
     """
+    current_date = now.date() if isinstance(now, datetime) else now
+    current_time = now.time().replace(tzinfo=None) if isinstance(now, datetime) else None
     items = []
     previous_date = None
     for index, exam in enumerate(exams):
-        if index == 0:
-            days = (exam.date - today).days
+        exam_done = exam.date < current_date or (
+            exam.date == current_date
+            and current_time is not None
+            and exam.end_time is not None
+            and current_time >= exam.end_time
+        )
+        if exam_done:
+            badge_text = "Done"
+            badge_kind = "countdown"
+        elif index == 0:
+            days = (exam.date - current_date).days
             if days < 0:
                 badge_text = "Done"
             elif days == 0:

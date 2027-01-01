@@ -39,12 +39,24 @@
 .add-button { min-height: 39px; padding: 0 17px; color: var(--surface); background: var(--primary); border: 1px solid var(--primary); border-radius: 9px; box-shadow: 0 5px 11px rgba(92,16,16,.15); font-weight: 700; cursor: pointer; }
 .add-button:hover { color: var(--surface); background: var(--primary-dark); border-color: var(--primary-dark); }
 .todo-tabs { display: flex; gap: 2px; margin-bottom: 11px; }
+.todo-selection-toolbar { display: flex; justify-content: flex-end; min-height: 36px; margin: 0 0 10px; }
+.todo-select-toggle, .todo-select-all, .todo-cancel-selection, .todo-bulk-delete { min-height: 36px; padding: 0 13px; border-radius: 9px; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.todo-select-toggle, .todo-select-all, .todo-cancel-selection { color: var(--primary); background: var(--surface); border: 1px solid var(--border); }
+.todo-select-toggle:hover, .todo-select-all:hover, .todo-cancel-selection:hover { border-color: var(--primary); }
+.todo-selection-controls { display: flex; align-items: center; gap: 8px; }
+.todo-selection-controls[hidden], .task-select-checkbox[hidden] { display: none; }
+.todo-selection-controls form { margin: 0; }
+.todo-bulk-delete { color: #fff; background: var(--primary); border: 1px solid var(--primary); }
+.todo-bulk-delete:hover:not(:disabled) { background: var(--primary-dark); border-color: var(--primary-dark); }
+.todo-bulk-delete:disabled { opacity: .5; cursor: not-allowed; }
+.task-select-checkbox { width: 19px; height: 19px; margin: 0 1px 0 0; accent-color: var(--primary); cursor: pointer; }
 .todo-tab { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; color: var(--text-muted); border-radius: 10px; font-size: 12px; font-weight: 700; }
 .todo-tab span { display: grid; min-width: 19px; height: 19px; place-items: center; padding: 0 5px; color: var(--text-muted); background: #e9edf2; border-radius: 20px; font-size: 10px; }
 .todo-tab.active { color: var(--primary); background: var(--primary-light); }
 .todo-tab.active span { color: #fff; background: var(--primary); }
 .todo-list { margin: 0; padding: 0 21px; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 15px; box-shadow: var(--shadow-card); }
 .todo-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 72px; border-bottom: 1px solid var(--border); }
+.todo-row:has(.task-menu-button[aria-expanded="true"]) { z-index: 10; }
 .todo-row:last-child { border-bottom: 0; }
 .toggle-form { display: flex; flex: 0 0 auto; }
 .todo-check { display: grid; width: 20px; height: 20px; padding: 0; place-items: center; color: var(--surface); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 14px; cursor: pointer; }
@@ -66,6 +78,17 @@
 .task-menu[hidden] { display: none; }
 .task-menu a, .task-menu button { display: block; width: 100%; padding: 8px 10px; color: var(--text); background: transparent; border: 0; border-radius: 6px; text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
 .task-menu a:hover, .task-menu button:hover { color: var(--primary); background: var(--primary-light); }
+.todo-confirm-dialog { width: min(390px, calc(100vw - 30px)); padding: 23px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 24px 80px rgba(20,16,20,.22); }
+.todo-confirm-dialog::backdrop { background: rgba(31,24,29,.4); }
+.todo-confirm-dialog h2 { margin: 0; font-size: 19px; }
+.todo-confirm-dialog p { margin: 9px 0 20px; color: var(--text-muted); font-size: 13px; }
+.todo-confirm-actions { display: flex; justify-content: flex-end; gap: 9px; }
+.todo-confirm-actions button { min-height: 38px; padding: 0 14px; border-radius: 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.todo-cancel-delete { color: var(--text); background: var(--surface); border: 1px solid var(--border); }
+.todo-cancel-delete:hover { border-color: var(--primary); }
+.todo-confirm-delete { color: #fff; background: var(--primary); border: 1px solid var(--primary); }
+.todo-confirm-delete:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+.todo-confirm-actions button:focus-visible { outline: 3px solid var(--primary-light); outline-offset: 2px; }
 .todo-row.is-done { opacity: .58; }
 .todo-row.is-done .todo-check { color: var(--surface); background: var(--primary); border-color: var(--primary); }
 .todo-row.is-done .todo-title { color: var(--text-muted); text-decoration: line-through; }
@@ -84,6 +107,7 @@
   .todo-add-form select { flex: 1; }
   .priority-picker { flex: 1 1 157px; }
   .todo-row { align-items: flex-start; flex-wrap: wrap; gap: 8px 11px; padding: 16px 0; }
+  .todo-selection-controls { flex-wrap: wrap; justify-content: flex-end; }
   .todo-title { flex: 1 1 calc(100% - 40px); padding-top: 2px; }
   .todo-meta { flex: 1 1 100%; justify-content: flex-start; padding-left: 31px; flex-wrap: wrap; }
 }

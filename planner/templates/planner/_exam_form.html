@@ -34,7 +34,7 @@
       {% for error in form.room.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
     </div>
     <div class="subject-form-field {% if form.remind_before_minutes.errors %}has-error{% endif %}">
-      <label for="{{ form.remind_before_minutes.id_for_label }}">Reminder <span>(optional)</span></label>{{ form.remind_before_minutes }}
+      <label for="{{ form.remind_before_minutes.id_for_label }}">Reminder <span>(optional)</span></label><div class="reminder-picker" data-reminder-picker>{{ form.remind_before_minutes }}</div>
       {% for error in form.remind_before_minutes.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
     </div>
   </div>
