@@ -36,6 +36,18 @@ def _is_due(start, minutes, now):
     return start - timedelta(minutes=minutes) <= now < start
 
 
+def _reminder_texts(kind, name, when, room=""):
+    """Full sentences, plus their parts so the page can isolate user text."""
+    return {
+        "title": f"{kind}: {name}",
+        "body": f"{when} · {room}" if room else when,
+        "kind": kind,
+        "name": name,
+        "when": when,
+        "room": room,
+    }
+
+
 def lecture_reminders(user, now):
     reminders = []
     lectures = lectures_for_term(user, current_term()).filter(
@@ -46,12 +58,13 @@ def lecture_reminders(user, now):
         start = next_lecture_start(lecture, now)
         if start is None or not _is_due(start, lecture.remind_before_minutes, now):
             continue
-        room = f" · {lecture.room}" if lecture.room else ""
         reminders.append({
             # The start time is part of the key, so next week's lecture is a new reminder.
             "key": f"lecture-{lecture.pk}-{start.isoformat()}",
-            "title": f"{lecture.get_kind_display()}: {lecture.subject.course.name}",
-            "body": f"Starts {dashboard_due_label(start)}{room}",
+            **_reminder_texts(
+                lecture.get_kind_display(), lecture.subject.course.name,
+                f"Starts {dashboard_due_label(start)}", lecture.room,
+            ),
             "url": reverse("schedule"),
             "starts_at": start.isoformat(),
         })
@@ -74,8 +87,10 @@ def exam_reminders(user, now):
             continue
         reminders.append({
             "key": f"exam-{exam.pk}-{timezone.localtime(start).isoformat()}",
-            "title": f"{exam.get_kind_display()}: {exam.subject.course.name}",
-            "body": f"{exam.subject.course.code} · {dashboard_due_label(start)}",
+            **_reminder_texts(
+                exam.get_kind_display(), exam.subject.course.name,
+                f"{exam.subject.course.code} · {dashboard_due_label(start)}",
+            ),
             "url": reverse("schedule_midterms") if exam.kind == Exam.Kind.MIDTERM else reverse("schedule_finals"),
             "starts_at": timezone.localtime(start).isoformat(),
         })
@@ -95,8 +110,10 @@ def assessment_reminders(user, now):
         reminders.append({
             # If the due date is edited, the key changes and the new reminder shows again.
             "key": f"assessment-{assessment.pk}-{due.isoformat()}",
-            "title": f"{assessment.get_type_display()}: {assessment.title}",
-            "body": f"{assessment.subject.course.code} · Due {dashboard_due_label(due)}",
+            **_reminder_texts(
+                assessment.get_type_display(), assessment.title,
+                f"{assessment.subject.course.code} · Due {dashboard_due_label(due)}",
+            ),
             "url": reverse("assessments"),
             "starts_at": due.isoformat(),
         })
@@ -118,8 +135,7 @@ def task_reminders(user, now):
         due = timezone.localtime(task.due_at)
         reminders.append({
             "key": f"task-{task.pk}-{due.isoformat()}",
-            "title": f"Task: {task.title}",
-            "body": f"Due {dashboard_due_label(due)}",
+            **_reminder_texts("Task", task.title, f"Due {dashboard_due_label(due)}"),
             "url": reverse("todo"),
             "starts_at": due.isoformat(),
         })

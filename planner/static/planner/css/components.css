@@ -273,3 +273,8 @@
   .dt-foot { flex: 0 0 auto; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); margin: 0 16px; }
   .dt-host .dt-done { flex: 1; min-height: 48px; }
 }
+
+/* Text written by users. The element also needs dir="auto"; inside a line of
+   other text use <bdi> instead. Titles stay on the left beside their icon. */
+.user-text { text-align: left; }
+.user-text.is-multiline { text-align: start; unicode-bidi: plaintext; }

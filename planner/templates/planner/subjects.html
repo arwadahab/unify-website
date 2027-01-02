@@ -41,7 +41,7 @@
     <form class="subject-search" method="get">
       <input type="hidden" name="term" value="{{ selected_term }}">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-      <input type="search" name="q" value="{{ search_query }}" placeholder="Search subjects" aria-label="Search subjects">
+      <input type="search" name="q" value="{{ search_query }}" placeholder="Search subjects" aria-label="Search subjects" dir="auto">
     </form>
   </div>
 
@@ -64,7 +64,7 @@
       <div class="subject-card-divider"></div>
       <dl class="subject-facts">
         <div><dt>Credit hours</dt><dd>{{ subject.credits }} credits</dd></div>
-        <div><dt>Instructor</dt><dd class="{% if not subject.instructor %}muted{% endif %}">{% if subject.instructor %}{{ subject.instructor }}{% else %}Not set{% endif %}</dd></div>
+        <div><dt>Instructor</dt><dd class="user-text{% if not subject.instructor %} muted{% endif %}" dir="auto">{% if subject.instructor %}{{ subject.instructor }}{% else %}Not set{% endif %}</dd></div>
         <div><dt>Semester</dt><dd>{{ subject.term }}</dd></div>
       </dl>
       <a class="subject-detail-link" href="{% url 'subject_detail' subject.id %}">View subject details <span aria-hidden="true">&gt;</span></a>
@@ -122,5 +122,5 @@
     });
   });
 </script>
-<script src="{% static 'planner/js/subjects.js' %}" defer></script>
+<script src="{% static 'planner/js/subjects.js' %}?v=2" defer></script>
 {% endblock %}

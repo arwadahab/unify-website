@@ -5,7 +5,7 @@
     <strong>{{ lecture.subject.name }}</strong>
     <span class="lecture-card-code">{{ lecture.subject.code }}</span>
     <span class="lecture-card-time">{{ lecture.start_time|time:"H:i" }} - {{ lecture.end_time|time:"H:i" }}</span>
-    {% if lecture.room %}<span class="lecture-card-room"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ lecture.room }}</span>{% endif %}
+    {% if lecture.room %}<span class="lecture-card-room"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <bdi>{{ lecture.room }}</bdi></span>{% endif %}
   </div>
   <div class="lecture-card-actions">
     <a class="subject-icon-button lecture-notes-link" href="{% url 'notes' %}?subject={{ lecture.subject_id }}&amp;lecture={{ lecture.id }}" aria-label="{{ lecture.notes_count|default:0 }} notes" title="Notes"><i class="fa-solid fa-note-sticky" aria-hidden="true"></i><span>{{ lecture.notes_count|default:0 }}</span></a>

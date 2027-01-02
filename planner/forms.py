@@ -41,6 +41,10 @@ class ProfileForm(forms.ModelForm):
     class Meta:
         model = User
         fields = ("first_name", "last_name")
+        widgets = {
+            "first_name": forms.TextInput(attrs={"dir": "auto"}),
+            "last_name": forms.TextInput(attrs={"dir": "auto"}),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -96,6 +100,7 @@ class SubjectForm(forms.ModelForm):
         self.fields["instructor"].widget.attrs.update({
             "maxlength": 100,
             "placeholder": "Doctor name (optional)",
+            "dir": "auto",
         })
         self.fields["letter_grade"].widget.attrs["data-grade-points"] = json.dumps(
             {letter: str(points) for letter, points in POINTS.items()}
@@ -156,6 +161,7 @@ class LectureForm(forms.ModelForm):
         widgets = {
             "start_time": forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
             "end_time": forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
+            "room": forms.TextInput(attrs={"dir": "auto"}),
         }
 
     def __init__(self, *args, user=None, term=None, locked_subject=None, **kwargs):
@@ -242,6 +248,7 @@ class ExamForm(forms.ModelForm):
             "date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
             "start_time": forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
             "end_time": forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
+            "room": forms.TextInput(attrs={"dir": "auto"}),
         }
 
     def __init__(self, *args, user=None, **kwargs):
@@ -332,7 +339,7 @@ class AssessmentForm(forms.ModelForm):
     short_note = forms.CharField(
         required=False,
         max_length=140,
-        widget=forms.Textarea(attrs={"rows": 2, "maxlength": 140}),
+        widget=forms.Textarea(attrs={"rows": 2, "maxlength": 140, "dir": "auto"}),
     )
     remind_before_minutes = forms.TypedChoiceField(
         choices=Lecture.REMINDER_CHOICES,
@@ -348,6 +355,7 @@ class AssessmentForm(forms.ModelForm):
             "remind_before_minutes",
         )
         widgets = {
+            "title": forms.TextInput(attrs={"dir": "auto"}),
             "due_at": forms.DateTimeInput(
                 format="%Y-%m-%dT%H:%M",
                 attrs={"type": "datetime-local", "step": "60"},
@@ -387,8 +395,8 @@ class NoteForm(forms.ModelForm):
         model = Note
         fields = ("subject", "lecture", "title", "body")
         widgets = {
-            "title": forms.TextInput(attrs={"maxlength": 150, "placeholder": "Optional title"}),
-            "body": forms.Textarea(attrs={"rows": 8, "placeholder": "Write your note..."}),
+            "title": forms.TextInput(attrs={"maxlength": 150, "placeholder": "Optional title", "dir": "auto"}),
+            "body": forms.Textarea(attrs={"rows": 8, "placeholder": "Write your note...", "dir": "auto"}),
         }
 
     def __init__(self, *args, user=None, locked_subject=None, locked_lecture=None, **kwargs):

@@ -33,7 +33,7 @@
   <form method="post" class="todo-add-form">
     {% csrf_token %}<input type="hidden" name="action" value="add">
     <span class="add-icon" aria-hidden="true">+</span>
-    <input class="todo-input" type="text" name="title" maxlength="150" placeholder="What do you need to do?" aria-label="Task title" required>
+    <input class="todo-input" type="text" name="title" maxlength="150" placeholder="What do you need to do?" aria-label="Task title" dir="auto" required>
     <select class="task-priority-select" name="priority" aria-label="Priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
     <select class="task-reminder-select" name="remind_before_minutes" aria-label="Reminder" disabled>
       <option value="">No reminder</option><option value="10">10 min before</option><option value="15">15 min before</option><option value="30">30 min before</option><option value="60">1 hour before</option><option value="120">2 hours before</option><option value="1440">1 day before</option>
@@ -65,7 +65,7 @@
     <li class="todo-row {% if task.is_done %}is-done{% endif %}">
       <input class="task-select-checkbox" type="checkbox" name="task_ids" value="{{ task.id }}" form="bulk-delete-form" aria-label="Select {{ task.title }} for deletion" hidden>
       <form method="post" class="toggle-form">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="task_id" value="{{ task.id }}"><button class="todo-check" type="submit" aria-label="{% if task.is_done %}Mark {{ task.title }} pending{% else %}Mark {{ task.title }} done{% endif %}">{% if task.is_done %}✓{% endif %}</button></form>
-      <strong class="todo-title">{{ task.title }}</strong>
+      <strong class="todo-title user-text" dir="auto">{{ task.title }}</strong>
       <div class="todo-meta">
         {# Add the subject pill here when a Subject model is available. #}
         {% if task.due_at %}<span class="due-label"><i class="fa-regular fa-calendar" aria-hidden="true"></i>{{ task.due_label }}</span>{% endif %}

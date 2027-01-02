@@ -1,7 +1,7 @@
 {% extends 'planner/base.html' %}
 {% load static %}
 {% block content %}
-<div class="page-intro"><div><h1>Good to see you, {{ user.username }}</h1><p>Here’s what’s happening with your studies today.</p></div><div class="date-card" style="width:160px;min-width:160px;flex:0 0 160px"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i><div><strong style="font-size:13px">{% now "l" %}</strong><span style="font-size:11px">{% now "F j" %}</span></div></div></div>
+<div class="page-intro"><div><h1>Good to see you, <bdi>{{ user.username }}</bdi></h1><p>Here’s what’s happening with your studies today.</p></div><div class="date-card" style="width:160px;min-width:160px;flex:0 0 160px"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i><div><strong style="font-size:13px">{% now "l" %}</strong><span style="font-size:11px">{% now "F j" %}</span></div></div></div>
 <div class="dashboard-grid">
   {% include 'planner/_dashboard_lectures.html' %}
   {% include 'planner/_dashboard_gpa.html' %}

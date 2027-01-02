@@ -25,7 +25,7 @@
         {% if form.errors %}<p class="form-error" role="alert">Your username or password was not accepted. Please try again.</p>{% endif %}
         <div class="form-field">
           <label class="visually-hidden" for="username">Username or code</label>
-          <input id="username" name="username" type="text" placeholder="Username or code" autocomplete="username" value="{{ form.username.value|default:'' }}" required>
+          <input id="username" name="username" type="text" placeholder="Username or code" autocomplete="username" dir="auto" value="{{ form.username.value|default:'' }}" required>
         </div>
         <div class="form-field">
           <label class="visually-hidden" for="password">Password</label>

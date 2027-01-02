@@ -1601,8 +1601,8 @@ class DashboardTests(TestCase):
         self.user.last_name = "Last"
         self.user.save(update_fields=["first_name", "last_name"])
         response = self._get_dashboard()
-        self.assertContains(response, "Good to see you, dashboard-owner")
-        self.assertNotContains(response, "Good to see you, First Last")
+        self.assertContains(response, "Good to see you, <bdi>dashboard-owner</bdi>")
+        self.assertNotContains(response, "<bdi>First Last</bdi>")
 
     def test_lectures_are_for_today_and_owned_current_term_subjects(self):
         Lecture.objects.create(subject=self.subject, day_of_week="mon", start_time=time(10), end_time=time(11), room="A12")
@@ -1619,7 +1619,7 @@ class DashboardTests(TestCase):
 
         self.assertContains(response, "Dashboard Science")
         self.assertContains(response, "10:00 AM")
-        self.assertContains(response, "A12")
+        self.assertContains(response, '<span class="lecture-room user-text" dir="auto">A12</span>')
         self.assertNotContains(response, "Old term")
         self.assertNotContains(response, "Private subject")
 
@@ -1758,7 +1758,7 @@ class DashboardTests(TestCase):
         response = self._get_dashboard()
         html = response.content.decode()
         self.assertIn("Structured deadline", html)
-        self.assertIn('<span class="item-title">Structured deadline</span><span class="deadline-meta">', html)
+        self.assertIn('<span class="item-title user-text" dir="auto">Structured deadline</span><span class="deadline-meta">', html)
         self.assertIn('class="item-meta deadline-due"', html)
         self.assertIn('class="item-meta deadline-subject"', html)
         self.assertNotIn("AMCMPN325", html)
@@ -2628,6 +2628,82 @@ class SelectMenuTests(TestCase):
         exam = self.client.get(reverse("exam_add"))
         self.assertNotContains(exam, "data-reminder-picker")
         self.assertContains(exam, '<select name="remind_before_minutes"')
+
+
+class UserTextDirectionTests(TestCase):
+    MIXED = "نقسم ال gpa ل سكشنز على حسب التيرم"
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="direction-owner", password="pass123")
+        self.client.force_login(self.user)
+        course = Course.objects.create(code="DIR101", name="Direction course", credits=3)
+        self.subject = Subject.objects.create(user=self.user, course=course, term=current_term(), instructor=self.MIXED)
+        self.task = Task.objects.create(user=self.user, title=self.MIXED)
+        self.note = Note.objects.create(user=self.user, subject=self.subject, title=self.MIXED, body="سطر عربي\nEnglish line")
+        self.assessment = Assessment.objects.create(
+            subject=self.subject, title=self.MIXED, short_note="مذكرة short", type=Assessment.Type.QUIZ,
+            due_at=timezone.now() + timedelta(days=1),
+        )
+        self.lecture = Lecture.objects.create(
+            subject=self.subject, day_of_week="mon", start_time=time(9), end_time=time(10), room="قاعة B2",
+        )
+
+    def test_task_title_has_its_own_direction(self):
+        self.assertContains(self.client.get(reverse("todo")), f'<strong class="todo-title user-text" dir="auto">{self.MIXED}</strong>')
+
+    def test_note_title_and_body_have_their_own_direction(self):
+        for url in (reverse("notes"), reverse("subject_detail", args=[self.subject.pk])):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, f'<p class="note-card-title" dir="auto" data-card-title>{self.MIXED}</p>')
+                self.assertRegex(response.content.decode(), r'user-text is-multiline" dir="auto" data-card-body>سطر عربي\nEnglish line</div>')
+
+    def test_dashboard_isolates_user_text(self):
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, f'<span class="item-title user-text" dir="auto">{self.MIXED}</span>', count=2)
+        self.assertContains(response, "· <bdi>مذكرة short</bdi>")
+        self.assertContains(response, "<bdi>direction-owner</bdi>")
+        self.assertContains(response, 'dir="auto">سطر عربي<br>English line</div>')
+
+    def test_rooms_doctor_names_and_assessments_are_isolated(self):
+        self.assertContains(self.client.get(reverse("schedule")), "<bdi>قاعة B2</bdi>")
+        self.assertContains(self.client.get(reverse("subjects")), f'<dd class="user-text" dir="auto">{self.MIXED}</dd>')
+        assignments = self.client.get(reverse("assignments"))
+        self.assertContains(assignments, f'<strong class="assessment-title user-text" dir="auto">{self.MIXED}</strong>')
+        self.assertContains(assignments, '<p class="assessment-note user-text" dir="auto"')
+
+    def test_free_text_inputs_follow_what_is_typed(self):
+        pages = {
+            reverse("todo"): ("title",),
+            reverse("task_edit", args=[self.task.pk]): ("title",),
+            reverse("note_add"): ("title", "body"),
+            reverse("assessment_edit", args=[self.assessment.pk]): ("title", "short_note"),
+            reverse("lecture_edit", args=[self.lecture.pk]): ("room",),
+            reverse("exam_add"): ("room",),
+            reverse("subject_edit", args=[self.subject.pk]): ("instructor",),
+            reverse("settings"): ("first_name", "last_name"),
+            reverse("notes"): ("q",),
+            reverse("subjects"): ("q",),
+            reverse("gpa") + "?mode=all": ("label",),
+        }
+        for url, names in pages.items():
+            html = self.client.get(url).content.decode()
+            for name in names:
+                with self.subTest(url=url, field=name):
+                    self.assertRegex(html, rf'<(?:input|textarea)(?=[^>]*\bname="{name}")(?=[^>]*\bdir="auto")[^>]*>')
+
+    def test_page_dates_and_codes_keep_the_site_direction(self):
+        html = self.client.get(reverse("assignments")).content.decode()
+        self.assertNotRegex(html, r"<(?:html|body|main)[^>]*\bdir=")
+        self.assertNotRegex(html, r'<span class="assessment-(?:due|subject-pill)[^>]*\bdir=')
+        code = self.client.get(reverse("settings")).content.decode()
+        self.assertNotRegex(code, r'<input(?=[^>]*\bname="code")[^>]*\bdir=')
+
+    def test_reminders_send_user_text_separately(self):
+        now = timezone.now()
+        Task.objects.filter(pk=self.task.pk).update(due_at=now + timedelta(minutes=5), remind_before_minutes=10)
+        reminder = next(item for item in due_reminders(self.user, now) if item["kind"] == "Task")
+        self.assertEqual((reminder["name"], reminder["title"]), (self.MIXED, f"Task: {self.MIXED}"))
 
 
 class DateTimePickerTests(TestCase):

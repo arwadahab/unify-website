@@ -15,13 +15,13 @@
   <link rel="stylesheet" href="{% static 'planner/css/variables.css' %}">
   <link rel="stylesheet" href="{% static 'planner/css/base.css' %}">
   <link rel="stylesheet" href="{% static 'planner/css/layout.css' %}">
-  <link rel="stylesheet" href="{% static 'planner/css/components.css' %}?v=4">
+  <link rel="stylesheet" href="{% static 'planner/css/components.css' %}?v=5">
   {% block extra_css %}{% endblock %}
   <script defer src="{% static 'planner/js/main.js' %}"></script>
   <script defer src="{% static 'planner/js/select_menu.js' %}?v=1"></script>
   <script defer src="{% static 'planner/js/datetime_picker.js' %}?v=5"></script>
   <script defer src="{% static 'planner/js/grade_points.js' %}"></script>
-  <script defer src="{% static 'planner/js/reminders.js' %}"></script>
+  <script defer src="{% static 'planner/js/reminders.js' %}?v=2"></script>
   {% block extra_js %}{% endblock %}
 </head>
 <body>
@@ -34,13 +34,13 @@
       </nav>
       <div class="sidebar-bottom">
         <section class="semester-card" aria-label="Current semester progress"><div class="semester-label">Current semester</div><div class="semester-title">{{ sidebar_term.name }}</div><div class="progress-track"><div class="progress-fill" style="width: {{ sidebar_term.percent }}%"></div></div><span class="semester-week">{{ sidebar_term.label }}</span></section>
-        <div class="profile-row"><div class="avatar" aria-hidden="true">{{ user.get_full_name|default:user.username|slice:":2"|upper }}</div><div class="profile-copy"><div class="profile-name">{{ user.get_full_name|default:user.username }}</div><div class="profile-role">Student</div></div></div>
+        <div class="profile-row"><div class="avatar" aria-hidden="true">{{ user.get_full_name|default:user.username|slice:":2"|upper }}</div><div class="profile-copy"><div class="profile-name user-text" dir="auto">{{ user.get_full_name|default:user.username }}</div><div class="profile-role">Student</div></div></div>
       </div>
     </aside>
     <div class="workspace">
       <header class="topbar"><button class="mobile-menu" id="menu-button" type="button" aria-label="Open navigation" aria-expanded="false"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
         <div><div class="topbar-title">{{ page_title }}</div><div class="topbar-subtitle">{{ page_subtitle }}</div></div>
-        <div class="topbar-right"><div class="top-profile"><div class="avatar" aria-hidden="true">{{ user.get_full_name|default:user.username|slice:":2"|upper }}</div><div><div class="profile-name">{{ user.get_full_name|default:user.username }}</div>{% if user_code %}<div class="top-code">{{ user_code }}</div>{% endif %}</div></div><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="profile-menu" type="submit" aria-label="Log out">Log out</button></form></div>
+        <div class="topbar-right"><div class="top-profile"><div class="avatar" aria-hidden="true">{{ user.get_full_name|default:user.username|slice:":2"|upper }}</div><div><div class="profile-name user-text" dir="auto">{{ user.get_full_name|default:user.username }}</div>{% if user_code %}<div class="top-code">{{ user_code }}</div>{% endif %}</div></div><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="profile-menu" type="submit" aria-label="Log out">Log out</button></form></div>
       </header>
       <main class="main-content">{% block content %}{% endblock %}</main>
     </div>

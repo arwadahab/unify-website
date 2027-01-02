@@ -28,6 +28,19 @@
     }
   }
 
+  // User-written text keeps its own direction beside the English words around it.
+  function userText(text) {
+    var element = document.createElement("bdi");
+    element.textContent = text;
+    return element;
+  }
+
+  // System notifications take plain text only, so the same isolation is done
+  // with the invisible "first strong isolate" characters.
+  function isolated(text) {
+    return "\u2068" + text + "\u2069";
+  }
+
   // In-app card at the bottom of the page.
   function showCard(reminder) {
     var card = document.createElement("div");
@@ -41,9 +54,10 @@
     var text = document.createElement("div");
     text.className = "reminder-toast-text";
     var title = document.createElement("strong");
-    title.textContent = reminder.title;
+    title.append(reminder.kind + ": ", userText(reminder.name));
     var body = document.createElement("span");
-    body.textContent = reminder.body;
+    body.append(reminder.when);
+    if (reminder.room) body.append(" · ", userText(reminder.room));
     var link = document.createElement("a");
     link.href = reminder.url;
     link.textContent = "Open";
@@ -63,7 +77,10 @@
   // System notification, only if the user allowed it in Settings.
   function showBrowserNotification(reminder) {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
-    var notification = new Notification(reminder.title, { body: reminder.body, tag: reminder.key });
+    var notification = new Notification(reminder.kind + ": " + isolated(reminder.name), {
+      body: reminder.when + (reminder.room ? " · " + isolated(reminder.room) : ""),
+      tag: reminder.key,
+    });
     notification.onclick = function () {
       window.focus();
       window.location.href = reminder.url;

@@ -206,6 +206,7 @@
       const instructor = document.createElement("input");
       instructor.type = "text";
       instructor.maxLength = 100;
+      instructor.dir = "auto";
       instructor.value = item.instructor;
       instructor.placeholder = "Doctor name (optional)";
       instructor.setAttribute("aria-label", `Doctor name for ${item.course.name} (optional)`);

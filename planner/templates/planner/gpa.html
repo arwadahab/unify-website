@@ -60,11 +60,11 @@
       <header class="gpa-panel-heading"><div><h2>Saved cumulative GPA</h2><p>Keep a dated record of your calculated GPA.</p></div></header>
       {% if latest_snapshot %}<p class="last-saved-line">Last saved: {{ latest_snapshot.gpa|floatformat:2 }} on {{ latest_snapshot.created_at|date:"M j, Y" }}{% if snapshot_difference is not None %}<span>({{ snapshot_difference_display }} since then)</span>{% endif %}</p>{% else %}<p class="gpa-muted-empty">No saved GPA yet.</p>{% endif %}
       <form method="post" action="{% url 'gpa_save_snapshot' %}" class="snapshot-save-form">
-        {% csrf_token %}<label for="snapshot-label">Label <span>(optional)</span></label><input id="snapshot-label" name="label" maxlength="60" placeholder="e.g. End of Fall term">
+        {% csrf_token %}<label for="snapshot-label">Label <span>(optional)</span></label><input id="snapshot-label" name="label" maxlength="60" placeholder="e.g. End of Fall term" dir="auto">
         <button class="subject-primary-button" type="submit" {% if summary.gpa is None %}disabled{% endif %}>Save as my cumulative GPA</button>
       </form>
       {% if snapshots %}<h3 class="snapshot-history-title">Recent history</h3><ul class="snapshot-history">
-        {% for snapshot in snapshots %}<li><div><strong>{{ snapshot.label|default:"Cumulative GPA" }}</strong><span>{{ snapshot.gpa|floatformat:2 }} · {{ snapshot.total_credits|floatformat:1 }} credits · {{ snapshot.created_at|date:"M j, Y" }}</span></div>
+        {% for snapshot in snapshots %}<li><div><strong class="user-text" dir="auto">{{ snapshot.label|default:"Cumulative GPA" }}</strong><span>{{ snapshot.gpa|floatformat:2 }} · {{ snapshot.total_credits|floatformat:1 }} credits · {{ snapshot.created_at|date:"M j, Y" }}</span></div>
           <form method="post" action="{% url 'gpa_snapshot_delete' snapshot.id %}" data-confirm-snapshot>{% csrf_token %}<button class="snapshot-delete" type="submit" aria-label="Delete saved GPA {{ snapshot.gpa|floatformat:2 }}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></form>
         </li>{% endfor %}
       </ul>{% endif %}

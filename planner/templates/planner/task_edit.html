@@ -6,7 +6,7 @@
   <header class="todo-heading"><div><h1>Edit task</h1><p>Update your task details.</p></div></header>
   <form method="post" class="edit-task-card">
     {% csrf_token %}
-    <label>Task<input type="text" name="title" maxlength="150" value="{{ task.title }}" required></label>
+    <label>Task<input type="text" name="title" maxlength="150" value="{{ task.title }}" dir="auto" required></label>
     <label>Priority<select name="priority"><option value="low" {% if task.priority == 'low' %}selected{% endif %}>Low</option><option value="medium" {% if task.priority == 'medium' %}selected{% endif %}>Medium</option><option value="high" {% if task.priority == 'high' %}selected{% endif %}>High</option></select></label>
     <label>Due date<input type="datetime-local" name="due_at" value="{{ due_value }}"></label>
     <label>Reminder<select name="remind_before_minutes" {% if not task.due_at %}disabled{% endif %}><option value="">No reminder</option><option value="10" {% if task.remind_before_minutes == 10 %}selected{% endif %}>10 minutes before</option><option value="15" {% if task.remind_before_minutes == 15 %}selected{% endif %}>15 minutes before</option><option value="30" {% if task.remind_before_minutes == 30 %}selected{% endif %}>30 minutes before</option><option value="60" {% if task.remind_before_minutes == 60 %}selected{% endif %}>1 hour before</option><option value="120" {% if task.remind_before_minutes == 120 %}selected{% endif %}>2 hours before</option><option value="1440" {% if task.remind_before_minutes == 1440 %}selected{% endif %}>1 day before</option></select></label>

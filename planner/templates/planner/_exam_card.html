@@ -6,7 +6,7 @@
     <span class="lecture-card-code">{{ item.exam.subject.code }}</span>
     <span class="exam-badge {{ item.badge_kind }}">{{ item.badge_text }}</span>
     {% if item.time_label %}<span class="lecture-card-time">{{ item.time_label }}</span>{% endif %}
-    {% if item.exam.room %}<span class="lecture-card-room"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ item.exam.room }}</span>{% endif %}
+    {% if item.exam.room %}<span class="lecture-card-room"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <bdi>{{ item.exam.room }}</bdi></span>{% endif %}
   </div>
   <div class="lecture-card-actions exam-card-actions">
     <a class="subject-icon-button" href="{% url 'exam_edit' item.exam.id %}?next={{ safe_next|urlencode }}" data-exam-dialog aria-label="Edit {{ item.exam.subject.name }} {{ item.exam.get_kind_display|lower }}" title="Edit exam"><i class="fa-solid fa-pencil" aria-hidden="true"></i></a>

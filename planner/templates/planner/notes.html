@@ -1,16 +1,16 @@
 {% extends 'planner/base.html' %}{% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}?v=2">{% endblock %}
 {% block content %}
 <section class="notes-page" data-current-term="{{ current_term_name }}">
   <header class="page-intro notes-page-heading"><div><h1>Notes</h1><p>Keep your general, subject and lecture notes together. <span class="notes-term-label">{{ current_term_name }}</span></p></div><a class="subject-primary-button" href="{% url 'note_add' %}?next={{ safe_next|urlencode }}" data-note-dialog><i class="fa-solid fa-plus" aria-hidden="true"></i> Add note</a></header>
   <form class="notes-filters card" method="get">
     <label>Subject<select name="subject"><option value="">All subjects</option><option value="general" {% if selected_subject == 'general' %}selected{% endif %}>General notes</option>{% for subject in subjects %}<option value="{{ subject.pk }}" {% if selected_subject == subject.pk|stringformat:'s' %}selected{% endif %}>{{ subject.course.code }} - {{ subject.course.name }}</option>{% endfor %}</select></label>
-    <label class="notes-search">Search<input type="search" name="q" value="{{ search_query }}" placeholder="Search title or note"></label>
+    <label class="notes-search">Search<input type="search" name="q" value="{{ search_query }}" placeholder="Search title or note" dir="auto"></label>
     <button class="subject-secondary-button notes-filter-submit" type="submit">Filter</button>
   </form>
   {% if note_cards %}<div class="notes-grid" data-notes-grid>{% for item in note_cards %}{% firstof item.note.subject.course.name "General note" as note_heading %}<article class="note-card card" role="button" tabindex="0" aria-label="Open note for {{ note_heading }}" data-note-card data-note-edit-url="{% url 'note_edit' item.note.pk %}" data-note-delete-url="{% url 'note_delete' item.note.pk %}" data-note-next="{{ safe_next }}" data-note-subject-id="{{ item.note.subject_id|default_if_none:'' }}" data-note-subject-name="{{ note_heading }}" data-note-subject-code="{{ item.note.subject.course.code }}" data-note-term="{{ item.note.subject.term }}" data-note-lecture-id="{{ item.note.lecture_id|default_if_none:'' }}" data-note-lecture-label="{{ item.lecture_badge }}" data-note-title="{{ item.note.title }}" data-note-body="{{ item.note.body }}" data-note-updated-at="{{ item.note.updated_at|date:'c' }}" data-note-updated-label="{{ item.note.updated_at|date:'M j, Y, P' }}">
     <header class="note-card-heading"><h2 dir="auto" data-card-subject{% if not item.note.subject_id %} hidden{% endif %}>{{ note_heading }}</h2>{% if item.note.title %}<p class="note-card-title" dir="auto" data-card-title>{{ item.note.title }}</p>{% else %}<p class="note-card-title" dir="auto" data-card-title hidden></p>{% endif %}</header>
-    <div class="note-preview" dir="auto" data-card-body>{{ item.note.body }}</div>
+    <div class="note-preview user-text is-multiline" dir="auto" data-card-body>{{ item.note.body }}</div>
     <footer class="note-card-meta"><div><span data-card-lecture>{{ item.lecture_badge }}</span><span data-card-term>{{ item.note.subject.term }}</span></div><time datetime="{{ item.note.updated_at|date:'c' }}" data-card-updated>Last edited: {{ item.note.updated_at|date:'M j, Y, P' }}</time></footer>
     <button class="note-card-delete" type="button" data-note-delete-trigger aria-label="Delete note for {{ note_heading }}" title="Delete note"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
   </article>{% endfor %}</div>
