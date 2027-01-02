@@ -2,9 +2,9 @@ from django.db import connection
 from django.utils import timezone
 
 from .assessment_utils import overdue_assessments, upcoming_assessments
-from .gpa_utils import gpa_summary, round_gpa, with_starting_point
+from .gpa_utils import cumulative_summary, round_gpa
 from .exams import exams_for_term
-from .models import Exam, GPAStart, Subject, Task
+from .models import Exam, Subject, Task
 from .schedule_utils import today_lectures
 from .terms import current_term, current_term_notes, filter_term_queryset
 
@@ -66,14 +66,10 @@ def get_today_lectures(user):
 
 
 def get_gpa_card(user):
-    subjects = Subject.objects.filter(user=user).select_related("course")
-    summary = gpa_summary((subject.letter_grade, subject.course.credits) for subject in subjects)
-    starting_point = GPAStart.objects.filter(user=user).first()
-    if starting_point:
-        summary = with_starting_point(summary, starting_point.credits, starting_point.gpa)
-    has_grades = summary["subject_count"] > 0 or bool(starting_point and starting_point.credits)
+    summary = cumulative_summary(user)
+    has_grades = summary["gpa"] is not None
     return {
-        "gpa": f"{round_gpa(summary['gpa']):.2f}" if has_grades and summary["gpa"] is not None else "—",
+        "gpa": f"{round_gpa(summary['gpa']):.2f}" if has_grades else "—",
         "credits": summary["credits"],
         "has_grades": has_grades,
     }

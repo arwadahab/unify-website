@@ -1,6 +1,6 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/gpa.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/gpa.css' %}?v=2">{% endblock %}
 {% block content %}
 <section class="gpa-page" data-mode="{{ mode }}" data-start-credits-tenths="{{ start_credits_tenths }}" data-start-gpa-hundredths="{{ start_gpa_hundredths }}">
   <header class="page-intro gpa-intro"><div><h1>GPA Calculator</h1><p>Monitor your academic progress</p></div></header>
@@ -82,12 +82,12 @@
       {% csrf_token %}<input type="hidden" name="mode" value="{{ mode }}"><input type="hidden" name="term" value="{{ selected_term }}">
       <div class="gpa-panel-heading"><div><h2>Subjects and grades</h2><p>Change a letter grade to preview its effect before saving.</p></div><div class="gpa-save-actions"><button class="subject-secondary-button" type="button" id="gpa-reset-secondary" hidden>Reset</button><button class="subject-primary-button" type="submit">Save grades</button></div></div>
       <div class="gpa-table-wrap"><table class="gpa-table subject-grade-table"><thead><tr><th>Subject</th><th>Credits</th><th>Letter grade</th><th>Grade points</th><th>Status</th></tr></thead><tbody>
-        {% for row in rows %}<tr class="{{ row.subject.accent }} gpa-subject-row" data-subject-row data-letter="{{ row.subject.letter_grade }}" data-credit-tenths="{{ row.credit_tenths }}">
-          <td data-label="Subject"><span class="subject-code gpa-code">{{ row.subject.course.code }}</span><strong class="gpa-subject-name">{{ row.subject.course.name }}</strong></td>
+        {% for row in rows %}<tr class="{{ row.subject.accent }} gpa-subject-row" data-subject-row data-course="{{ row.subject.course_id }}" data-order="{{ row.order }}" data-credit-tenths="{{ row.credit_tenths }}">
+          <td data-label="Subject"><span class="subject-code gpa-code">{{ row.subject.course.code }}</span><strong class="gpa-subject-name">{{ row.subject.course.name }}</strong>{% if mode == 'all' %}<span class="gpa-row-term">{{ row.term }}</span>{% endif %}</td>
           <td data-label="Credits">{{ row.subject.course.credits }}</td>
-          <td data-label="Letter grade"><select name="grade_{{ row.subject.id }}" data-saved-grade="{{ row.subject.letter_grade }}" aria-label="Letter grade for {{ row.subject.course.name }}">{% for value, label in grade_choices %}<option value="{{ value }}" {% if value == row.subject.letter_grade %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+          <td data-label="Letter grade"><select name="grade_{{ row.subject.id }}" data-saved-grade="{{ row.subject.letter_grade }}" aria-label="Letter grade for {{ row.subject.course.name }}, {{ row.term }}">{% for value, label in grade_choices %}<option value="{{ value }}" {% if value == row.subject.letter_grade %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
           <td data-label="Grade points"><span class="gpa-points-value" data-points-for="grade_{{ row.subject.id }}">{% if row.points is not None %}{{ row.points|floatformat:2 }}{% endif %}</span></td>
-          <td data-label="Status"><span class="not-counted-label" data-status-for="grade_{{ row.subject.id }}" {% if row.counted %}hidden{% endif %}>Not counted</span></td>
+          <td data-label="Status"><span class="not-counted-label" data-row-status {% if not row.status %}hidden{% endif %}>{{ row.status }}</span></td>
         </tr>{% endfor %}
       </tbody></table></div>
     </form>{% endif %}
@@ -100,11 +100,11 @@
       {% for group in subject_groups %}<section class="custom-term-group" data-custom-term>
         <header><h3>{{ group.term }}</h3><div><button class="custom-group-button" type="button" data-select-term>Select all</button><button class="custom-group-button" type="button" data-clear-term>Clear</button></div></header>
         <div class="gpa-table-wrap"><table class="gpa-table custom-subject-table"><thead><tr><th>Select</th><th>Subject</th><th>Credits</th><th>Grade</th><th>Grade points</th><th>Status</th></tr></thead><tbody>
-          {% for row in group.rows %}<tr class="{{ row.subject.accent }} gpa-subject-row" data-custom-row data-letter="{{ row.subject.letter_grade }}" data-credit-tenths="{{ row.credit_tenths }}">
+          {% for row in group.rows %}<tr class="{{ row.subject.accent }} gpa-subject-row" data-custom-row data-course="{{ row.subject.course_id }}" data-order="{{ row.order }}" data-letter="{{ row.subject.letter_grade }}" data-credit-tenths="{{ row.credit_tenths }}">
             <td data-label="Select"><input type="checkbox" name="subject" value="{{ row.subject.id }}" {% if row.selected %}checked{% endif %} aria-label="Include {{ row.subject.course.name }}"></td>
             <td data-label="Subject"><span class="subject-code gpa-code">{{ row.subject.course.code }}</span><strong class="gpa-subject-name">{{ row.subject.course.name }}</strong></td>
             <td data-label="Credits">{{ row.subject.course.credits }}</td><td data-label="Grade">{{ row.subject.letter_grade|default:"—" }}</td>
-            <td data-label="Grade points">{% if row.points is not None %}{{ row.points|floatformat:2 }}{% endif %}</td><td data-label="Status">{% if not row.counted %}<span class="not-counted-label">Not counted</span>{% endif %}</td>
+            <td data-label="Grade points">{% if row.points is not None %}{{ row.points|floatformat:2 }}{% endif %}</td><td data-label="Status"><span class="not-counted-label" data-row-status {% if not row.status %}hidden{% endif %}>{{ row.status }}</span></td>
           </tr>{% endfor %}
         </tbody></table></div>
       </section>{% endfor %}
@@ -112,5 +112,5 @@
   {% endif %}
   {{ grade_points|json_script:"gpa-grade-points" }}
 </section>
-<script src="{% static 'planner/js/gpa.js' %}" defer></script>
+<script src="{% static 'planner/js/gpa.js' %}?v=2" defer></script>
 {% endblock %}

@@ -27,7 +27,7 @@ from .models import Assessment, Course, Exam, GPAStart, GPASnapshot, Lecture, No
 from .assessment_utils import due_date_label, overdue_assessments, upcoming_assessments
 from .exams import exam_badges, exams_for_term
 from .export_utils import build_user_export
-from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
+from .gpa_utils import by_term_breakdown, cumulative_summary, gpa_summary, retaken_ids, round_gpa, subjects_summary, with_starting_point
 from .schedule_utils import DAY_ORDER, SCHEDULE_DAYS, find_conflicts, group_by_day, today_lectures
 from .terms import canonical_term, current_term, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours
 from .dashboard_utils import time_left_label
@@ -1147,6 +1147,122 @@ class GPAUtilityTests(TestCase):
         self.assertEqual(result[1]["credits"], Decimal("4"))
         self.assertEqual(result[1]["term_gpa"], Decimal("3"))
         self.assertEqual(result[1]["running_gpa"], Decimal("3.3"))
+
+
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class RepeatedCourseGPATests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="repeat-owner", password="test-pass-123")
+        self.course = Course.objects.create(code="RPT101", name="Repeated", credits=3)
+        self.other_course = Course.objects.create(code="RPT201", name="Other", credits=3)
+        self.client.force_login(self.user)
+
+    def attempt(self, term, letter, course=None, user=None):
+        return Subject.objects.create(
+            user=user or self.user, course=course or self.course, term=term, letter_grade=letter,
+        )
+
+    def assertCumulative(self, gpa, credits, user=None):
+        summary = cumulative_summary(user or self.user)
+        self.assertEqual(round_gpa(summary["gpa"]), Decimal(gpa))
+        self.assertEqual(summary["credits"], Decimal(credits))
+
+    def test_f_then_a_uses_only_the_retake(self):
+        old = self.attempt("Fall 2025", "F")
+        self.attempt("Spring 2026", "A")
+        self.assertCumulative("4.00", 3)
+        self.assertEqual(retaken_ids(Subject.objects.all()), {old.pk})
+
+    def test_ungraded_p_and_w_attempts_do_not_replace_a_counted_grade(self):
+        self.attempt("Fall 2025", "F")
+        retake = self.attempt("Spring 2026", "")
+        for letter in ("", "W", "P"):
+            with self.subTest(letter=letter):
+                Subject.objects.filter(pk=retake.pk).update(letter_grade=letter)
+                self.assertCumulative("0.00", 3)
+                self.assertEqual(retaken_ids(Subject.objects.all()), set())
+
+    def test_lower_retake_still_replaces_a_pass(self):
+        self.attempt("Fall 2025", "B")
+        self.attempt("Spring 2026", "C")
+        self.assertCumulative("2.00", 3)
+
+    def test_three_attempts_use_only_the_newest_graded_one(self):
+        first = self.attempt("Fall 2025", "F")
+        second = self.attempt("Spring 2026", "D")
+        self.attempt("Summer 2026", "B")
+        self.attempt("Fall 2026", "W")
+        self.assertCumulative("3.00", 3)
+        self.assertEqual(retaken_ids(Subject.objects.all()), {first.pk, second.pk})
+
+    def test_newest_comes_from_the_term_not_from_the_order_added(self):
+        self.attempt("fall 2027", "A")
+        self.attempt("Summer 2027", "C")
+        self.attempt("Spring 2027", "F")
+        self.assertCumulative("4.00", 3)
+
+    def test_term_letter_case_does_not_matter(self):
+        self.attempt("FALL 2026", "F")
+        self.attempt("spring 2027", "B")
+        self.assertCumulative("3.00", 3)
+
+    def test_two_users_with_the_same_course_do_not_affect_each_other(self):
+        other = get_user_model().objects.create_user(username="repeat-other")
+        self.attempt("Fall 2025", "F")
+        self.attempt("Spring 2026", "A", user=other)
+        self.assertCumulative("0.00", 3)
+        self.assertCumulative("4.00", 3, user=other)
+        self.assertEqual(retaken_ids(Subject.objects.all()), set())
+
+    def make_example(self):
+        """F (3 cr) + B (3 cr), then an A retake (3 cr): 3.50."""
+        failed = self.attempt("Fall 2025", "F")
+        passed = self.attempt("Fall 2025", "B", course=self.other_course)
+        retake = self.attempt("Spring 2026", "A")
+        return failed, passed, retake
+
+    def test_example_is_the_same_on_gpa_page_dashboard_and_new_snapshot(self):
+        self.make_example()
+        old_snapshot = GPASnapshot.objects.create(user=self.user, gpa=Decimal("2.33"), total_credits=9, quality_points=21)
+        self.assertCumulative("3.50", 6)
+        page = self.client.get(reverse("gpa"), {"mode": "all"})
+        self.assertEqual((page.context["gpa_display"], page.context["credits_display"]), ("3.50", "6.0"))
+        self.assertContains(page, "Retaken, not counted", count=1)
+        self.assertEqual(self.client.get(reverse("dashboard")).context["gpa_card"]["gpa"], "3.50")
+        self.client.post(reverse("gpa_save_snapshot"), {"label": "new"})
+        snapshot = GPASnapshot.objects.get(label="new")
+        self.assertEqual((snapshot.gpa, snapshot.total_credits, snapshot.quality_points), (Decimal("3.50"), 6, 21))
+        old_snapshot.refresh_from_db()
+        self.assertEqual(old_snapshot.gpa, Decimal("2.33"))
+        self.assertEqual(Subject.objects.get(term="Fall 2025", course=self.course).letter_grade, "F")
+
+    def test_term_gpa_keeps_the_failed_attempt(self):
+        self.make_example()
+        page = self.client.get(reverse("gpa"), {"mode": "term", "term": "fall 2025"})
+        self.assertEqual((page.context["gpa_display"], page.context["credits_display"]), ("1.50", "6.0"))
+        self.assertNotContains(page, "Retaken, not counted")
+
+    def test_breakdown_keeps_term_gpa_and_replaces_from_the_retake_onwards(self):
+        self.make_example()
+        first, second = by_term_breakdown(self.user)
+        self.assertEqual((first["term_gpa"], first["running_gpa"]), (Decimal("1.5"), Decimal("1.5")))
+        self.assertEqual((second["term_gpa"], second["running_gpa"]), (Decimal("4"), Decimal("3.5")))
+        self.assertEqual(second["running_gpa"], cumulative_summary(self.user)["gpa"])
+
+    def test_custom_selection_compares_only_selected_attempts(self):
+        failed, passed, retake = self.make_example()
+        for selected, gpa, labels in (
+            ([failed, passed], "1.50", 0), ([failed, passed, retake], "3.50", 1), ([failed], "0.00", 0),
+        ):
+            with self.subTest(gpa=gpa):
+                page = self.client.get(reverse("gpa"), {"mode": "custom", "subject": [item.pk for item in selected]})
+                self.assertEqual(page.context["gpa_display"], gpa)
+                self.assertContains(page, "Retaken, not counted", count=labels)
+                self.assertEqual(round_gpa(subjects_summary(selected)["gpa"]), Decimal(gpa))
+
+    def test_total_credit_hours_count_a_repeated_course_once(self):
+        self.make_example()
+        self.assertEqual(total_subject_credit_hours(self.user), 6)
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])

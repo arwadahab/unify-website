@@ -48,7 +48,56 @@ def with_starting_point(summary, previous_credits=0, previous_gpa=0):
     }
 
 
+def attempt_key(subject):
+    """Sort attempts from oldest to newest by term, never by created_at."""
+    return term_sort_key(subject.term), subject.pk
+
+
+def retaken_ids(subjects):
+    """Ids of attempts replaced by a newer graded attempt at the same course.
+
+    This is the only place that holds the repeated-course rule; gpa.js mirrors
+    it for the live preview. The rule looks only at the subjects it is given, so
+    passing one term keeps that term's own GPA. An attempt without a counted
+    grade (empty, P, W) never replaces another one.
+    """
+    newest = {}
+    replaced = set()
+    for subject in sorted(subjects, key=attempt_key):
+        if not counts_in_gpa(subject.letter_grade):
+            continue
+        course = (subject.user_id, subject.course_id)
+        if course in newest:
+            replaced.add(newest[course])
+        newest[course] = subject.pk
+    return replaced
+
+
+def subjects_summary(subjects):
+    """GPA summary of these subjects, counting each repeated course once."""
+    subjects = list(subjects)
+    replaced = retaken_ids(subjects)
+    return gpa_summary(
+        (subject.letter_grade, subject.course.credits)
+        for subject in subjects if subject.pk not in replaced
+    )
+
+
+def cumulative_summary(user):
+    """Cumulative GPA summary of a user, including the saved starting point."""
+    summary = subjects_summary(Subject.objects.filter(user=user).select_related("course"))
+    starting_point = GPAStart.objects.filter(user=user).first()
+    if starting_point:
+        summary = with_starting_point(summary, starting_point.credits, starting_point.gpa)
+    return summary
+
+
 def by_term_breakdown(user):
+    """Each term's own GPA, and the cumulative GPA as it stood after that term.
+
+    A retake replaces the older attempt in the running GPA only from the term of
+    the retake onwards, so earlier terms keep the numbers they had.
+    """
     subjects = Subject.objects.filter(user=user).select_related("course").order_by()
     grouped = defaultdict(list)
     for subject in subjects:
@@ -56,28 +105,19 @@ def by_term_breakdown(user):
             grouped[canonical_term(subject.term)].append(subject)
 
     starting_point = GPAStart.objects.filter(user=user).first()
-    running_quality_points = Decimal("0")
-    running_credits = Decimal("0")
-    if starting_point and starting_point.credits > 0:
-        running_quality_points = starting_point.credits * starting_point.gpa
-        running_credits = starting_point.credits
+    start = (starting_point.credits, starting_point.gpa) if starting_point else (0, 0)
 
     breakdown = []
+    subjects_so_far = []
     for term in sorted(grouped, key=term_sort_key):
-        term_summary = gpa_summary(
-            (subject.letter_grade, subject.course.credits)
-            for subject in grouped[term]
-        )
-        running_quality_points += term_summary["quality_points"]
-        running_credits += term_summary["credits"]
+        subjects_so_far += grouped[term]
+        term_summary = subjects_summary(grouped[term])
         breakdown.append({
             "term": term,
             "credits": term_summary["credits"],
             "quality_points": term_summary["quality_points"],
             "term_gpa": term_summary["gpa"],
-            "running_gpa": (
-                running_quality_points / running_credits if running_credits else None
-            ),
+            "running_gpa": with_starting_point(subjects_summary(subjects_so_far), *start)["gpa"],
             "subject_count": term_summary["subject_count"],
         })
     return breakdown

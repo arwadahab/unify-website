@@ -20,7 +20,7 @@ from django.utils.dateparse import parse_datetime
 
 from .forms import AssessmentForm, DeleteAccountForm, ExamForm, GPAStartForm, GPASnapshotForm, LectureForm, NoteForm, ProfileForm, SignUpForm, SubjectForm
 from .grades import GRADE_CHOICES, POINTS, counts_in_gpa, points_for
-from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
+from .gpa_utils import attempt_key, by_term_breakdown, cumulative_summary, retaken_ids, round_gpa, subjects_summary
 from .models import Assessment, Course, Exam, GPAStart, GPASnapshot, Lecture, Note, SemesterConfig, Subject, Task, UserProfile
 from .assessment_utils import upcoming_assessments
 from .catalog import build_catalog_payload
@@ -626,11 +626,14 @@ def _gpa_url(mode="all", term=None, subject_ids=None):
     return f"{reverse('gpa')}?{urlencode(query, doseq=True)}"
 
 
-def _gpa_row(subject, selected=False):
+def _gpa_row(subject, selected=False, retaken=False, order=0):
+    counted = counts_in_gpa(subject.letter_grade) and subject.course.credits > 0
     return {
         "subject": subject,
         "selected": selected,
-        "counted": counts_in_gpa(subject.letter_grade) and subject.course.credits > 0,
+        "status": "Not counted" if not counted else "Retaken, not counted" if retaken else "",
+        "order": order,
+        "term": canonical_term(subject.term),
         "points": points_for(subject.letter_grade),
         "credit_tenths": subject.course.credits * 10,
     }
@@ -666,24 +669,25 @@ def gpa_page(request, start_form=None, force_mode=None):
 
     if mode == "term":
         subjects = list(filter_term_queryset(user_subjects, selected_term).order_by("course__name", "course__code"))
-        summary = gpa_summary((subject.letter_grade, subject.course.credits) for subject in subjects)
     elif mode == "all":
         subjects = all_subjects
-        summary = gpa_summary((subject.letter_grade, subject.course.credits) for subject in subjects)
     else:
         subjects = custom_subjects
-        summary = gpa_summary((subject.letter_grade, subject.course.credits) for subject in subjects)
-
+    summary = cumulative_summary(request.user) if mode == "all" else subjects_summary(subjects)
     start_point = GPAStart.objects.filter(user=request.user).first()
-    if mode == "all" and start_point:
-        summary = with_starting_point(summary, start_point.credits, start_point.gpa)
 
-    rows = [_gpa_row(subject, selected=subject.pk in selected_ids) for subject in subjects]
+    retaken = retaken_ids(subjects)
+    attempt_order = {subject.pk: index for index, subject in enumerate(sorted(all_subjects, key=attempt_key))}
+
+    def make_row(subject):
+        return _gpa_row(subject, subject.pk in selected_ids, subject.pk in retaken, attempt_order[subject.pk])
+
+    rows = [make_row(subject) for subject in subjects]
     subject_groups = []
     if mode == "custom":
         custom_by_term = {}
         for subject in all_subjects:
-            custom_by_term.setdefault(canonical_term(subject.term), []).append(_gpa_row(subject, subject.pk in selected_ids))
+            custom_by_term.setdefault(canonical_term(subject.term), []).append(make_row(subject))
         subject_groups = [
             {"term": term, "rows": custom_by_term[term]}
             for term in sorted(custom_by_term, key=term_sort_key)
@@ -803,11 +807,7 @@ def gpa_save_snapshot(request):
     form = GPASnapshotForm(request.POST)
     if not form.is_valid():
         return HttpResponseBadRequest("Enter a valid snapshot label.")
-    subjects = Subject.objects.filter(user=request.user).select_related("course")
-    summary = gpa_summary((subject.letter_grade, subject.course.credits) for subject in subjects)
-    start_point = GPAStart.objects.filter(user=request.user).first()
-    if start_point:
-        summary = with_starting_point(summary, start_point.credits, start_point.gpa)
+    summary = cumulative_summary(request.user)
     if summary["gpa"] is None:
         messages.error(request, "Add grades before saving a cumulative GPA.")
         return redirect(_gpa_url("all"))

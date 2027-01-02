@@ -56,28 +56,49 @@
     };
   }
 
+  // Every subject row on the page; "included" is false for unchecked custom rows.
   function currentItems() {
+    const makeItem = (row, letter, included) => ({
+      row,
+      letter,
+      included,
+      credits: Number(row.dataset.creditTenths || 0),
+      course: row.dataset.course,
+      order: Number(row.dataset.order),
+    });
     if (mode === "custom") {
-      return customRows
-        .filter((row) => row.querySelector('input[name="subject"]').checked)
-        .map((row) => ({
-          letter: row.dataset.letter,
-          credits: Number(row.dataset.creditTenths || 0),
-        }));
+      return customRows.map((row) => makeItem(
+        row, row.dataset.letter, row.querySelector('input[name="subject"]').checked,
+      ));
     }
-    return gradeSelects.map((select) => ({
-      letter: select.value,
-      credits: Number(select.closest("tr").dataset.creditTenths || 0),
-    }));
+    return gradeSelects.map((select) => makeItem(select.closest("tr"), select.value, true));
+  }
+
+  // Same rule as retaken_ids() in gpa_utils.py: a newer graded attempt at the
+  // same course replaces the older ones. An empty grade, P or W replaces nothing.
+  function findRetaken(items) {
+    const newest = new Map();
+    const replaced = new Set();
+    [...items].sort((first, second) => first.order - second.order).forEach((item) => {
+      if (gradePointsTenths(item.letter) === null) return;
+      if (newest.has(item.course)) replaced.add(newest.get(item.course));
+      newest.set(item.course, item);
+    });
+    return replaced;
+  }
+
+  function renderStatus(item, retaken) {
+    const status = item.row.querySelector("[data-row-status]");
+    const counted = gradePointsTenths(item.letter) !== null && item.credits > 0;
+    status.textContent = !counted ? "Not counted" : retaken ? "Retaken, not counted" : "";
+    status.hidden = counted && !retaken;
   }
 
   function updateGradeDetails(select) {
     const row = select.closest("tr");
     const pointsTenths = gradePointsTenths(select.value);
     const pointDisplay = row.querySelector(`[data-points-for="${select.name}"]`);
-    const status = row.querySelector(`[data-status-for="${select.name}"]`);
     pointDisplay.textContent = pointsTenths === null ? "" : (pointsTenths / 10).toFixed(2);
-    status.hidden = pointsTenths !== null && Number(row.dataset.creditTenths) > 0;
   }
 
   function updateUnsavedState() {
@@ -87,7 +108,11 @@
   }
 
   function renderSummary() {
-    const summary = summarize(currentItems(), mode === "all");
+    const items = currentItems();
+    const included = items.filter((item) => item.included);
+    const retaken = findRetaken(included);
+    items.forEach((item) => renderStatus(item, retaken.has(item)));
+    const summary = summarize(included.filter((item) => !retaken.has(item)), mode === "all");
     valueNode.textContent = summary.gpaHundredths === null
       ? "-"
       : (summary.gpaHundredths / 100).toFixed(2);

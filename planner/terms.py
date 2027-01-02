@@ -63,10 +63,11 @@ def filter_term_queryset(queryset, term, field="term"):
 
 
 def total_subject_credit_hours(user):
-    from .models import Subject
+    """Credit hours of the user's courses; a repeated course counts once."""
+    from .models import Course, Subject
 
-    return Subject.objects.filter(user=user).aggregate(
-        total=Coalesce(Sum("course__credits"), Value(0)),
+    return Course.objects.filter(pk__in=Subject.objects.filter(user=user).values("course")).aggregate(
+        total=Coalesce(Sum("credits"), Value(0)),
     )["total"]
 
 
