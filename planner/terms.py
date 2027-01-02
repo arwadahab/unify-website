@@ -1,7 +1,7 @@
 import re
 
 from django.conf import settings
-from django.db.models import Sum, Value
+from django.db.models import Q, Sum, Value
 from django.db.models.functions import Coalesce
 
 
@@ -34,6 +34,15 @@ def current_term_subjects(user):
 
     return filter_term_queryset(
         Subject.objects.filter(user=user).select_related("course"), current_term(),
+    )
+
+
+def current_term_notes(user):
+    """Return the user's general notes plus notes for current-term subjects."""
+    from .models import Note
+
+    return Note.objects.filter(user=user).filter(
+        Q(subject__isnull=True) | Q(subject__in=current_term_subjects(user)),
     )
 
 

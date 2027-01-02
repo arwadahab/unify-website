@@ -376,7 +376,7 @@ class AssessmentForm(forms.ModelForm):
 
 
 class NoteForm(forms.ModelForm):
-    subject = SubjectChoiceField(queryset=Subject.objects.none(), error_messages={"invalid_choice": "Choose a subject from the current term."})
+    subject = SubjectChoiceField(queryset=Subject.objects.none(), required=False, error_messages={"invalid_choice": "Choose a subject from the current term."})
     lecture = forms.ModelChoiceField(queryset=Lecture.objects.none(), required=False)
 
     class Meta:
@@ -399,10 +399,12 @@ class NoteForm(forms.ModelForm):
             subjects = subjects.filter(pk=locked_subject.pk)
             self.initial["subject"] = locked_subject
             self.fields["subject"].widget = forms.HiddenInput()
+            # Opened from a subject or lecture: never save it as a general note.
+            self.fields["subject"].required = True
         self.fields["subject"].queryset = subjects
         self.fields["subject"].error_messages["invalid_choice"] = f"Choose a subject from the current term ({current_term()})."
 
-        self.fields["subject"].choices = [("", "Choose a subject")] + [
+        self.fields["subject"].choices = [("", "General note (no subject)")] + [
             (subject.pk, f"{subject.course.code} - {subject.course.name}") for subject in subjects
         ]
 
@@ -430,10 +432,8 @@ class NoteForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        subject = cleaned_data.get("subject")
+        # Note.clean() checks that the lecture matches the chosen subject.
         lecture = cleaned_data.get("lecture")
-        if lecture and subject and lecture.subject_id != subject.pk:
-            self.add_error("lecture", "Choose a lecture from the selected subject.")
         if lecture and lecture.subject.user_id != self.user.pk:
             self.add_error("lecture", "Choose one of your lectures.")
         return cleaned_data

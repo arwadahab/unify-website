@@ -4,9 +4,9 @@ from django.utils import timezone
 from .assessment_utils import overdue_assessments, upcoming_assessments
 from .gpa_utils import gpa_summary, round_gpa, with_starting_point
 from .exams import exams_for_term
-from .models import Exam, GPAStart, Note, Subject, Task
+from .models import Exam, GPAStart, Subject, Task
 from .schedule_utils import today_lectures
-from .terms import current_term, filter_term_queryset
+from .terms import current_term, current_term_notes, filter_term_queryset
 
 
 def _time_label(value):
@@ -148,16 +148,14 @@ def get_pending_tasks(user):
 
 
 def get_recent_notes(user):
-    notes = filter_term_queryset(
-        Note.objects.filter(user=user, subject__user=user), current_term(), field="subject__term",
-    ).select_related(
+    notes = current_term_notes(user).select_related(
         "subject", "subject__course",
     ).order_by("-updated_at", "-pk")[:3]
     return [{
         "note": note,
         "title": note.title or next((line.strip() for line in note.body.splitlines() if line.strip()), "Untitled note")[:150],
         "preview": note.body[:120],
-        "subject": f"{note.subject.course.code} · {note.subject.course.name}",
+        "subject": f"{note.subject.course.code} · {note.subject.course.name}" if note.subject else "General note",
     } for note in notes]
 
 

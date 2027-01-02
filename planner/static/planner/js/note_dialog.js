@@ -11,6 +11,7 @@
   const movePanel = dialog?.querySelector('[data-move-panel]');
   const moveSubjectSlot = dialog?.querySelector('[data-move-subject]');
   const moveLectureSlot = dialog?.querySelector('[data-move-lecture]');
+  const moveLectureLabel = dialog?.querySelector('[data-move-lecture-label]');
   if (!dialog || !addDialog || !confirmDialog || !confirmForm || !titleInput || !bodyInput) return;
 
   let editor = null;
@@ -48,6 +49,9 @@
     const subjectMap = JSON.parse(mapElement.textContent || '{}');
     const selectedSubject = subject.value;
     lecture.disabled = !selectedSubject;
+    // A general note has no subject, so it cannot have a lecture either.
+    const lectureField = lecture.closest('[data-lecture-field]');
+    if (lectureField) lectureField.hidden = !selectedSubject;
     Array.from(lecture.options).forEach((option) => {
       if (!option.value) return;
       option.hidden = !selectedSubject || String(subjectMap[option.value]) !== selectedSubject;
@@ -80,7 +84,7 @@
   };
 
   const updateCard = (card, payload) => {
-    card.dataset.noteSubjectId = payload.subject.id;
+    card.dataset.noteSubjectId = payload.subject.id ?? '';
     card.dataset.noteSubjectName = payload.subject.name;
     card.dataset.noteSubjectCode = payload.subject.code;
     card.dataset.noteTerm = payload.subject.term;
@@ -90,7 +94,9 @@
     card.dataset.noteBody = payload.body;
     card.dataset.noteUpdatedAt = payload.updated_at;
     card.dataset.noteUpdatedLabel = payload.updated_label;
-    card.querySelector('[data-card-subject]').textContent = payload.subject.name;
+    const subject = card.querySelector('[data-card-subject]');
+    subject.textContent = payload.subject.name;
+    subject.hidden = !payload.subject.id;
     const title = card.querySelector('[data-card-title]');
     title.textContent = payload.title || '';
     title.hidden = !payload.title;
@@ -106,13 +112,14 @@
   const normalized = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   const cardMatchesCurrentView = (card, payload) => {
     const subjectSection = card.closest('[data-subject-note-scope]');
-    if (subjectSection && String(subjectSection.dataset.subjectNoteScope) !== String(payload.subject.id)) return false;
+    if (subjectSection && String(subjectSection.dataset.subjectNoteScope) !== String(payload.subject.id ?? '')) return false;
     const notesPage = document.querySelector('.notes-page');
     if (!notesPage) return true;
     const params = new URLSearchParams(window.location.search);
     const termScope = params.get('term') || notesPage.dataset.currentTerm;
-    if (normalized(termScope) !== 'all' && normalized(termScope) !== normalized(payload.subject.term)) return false;
-    if (params.get('subject') && params.get('subject') !== String(payload.subject.id)) return false;
+    // General notes belong to every term.
+    if (payload.subject.id && normalized(termScope) !== 'all' && normalized(termScope) !== normalized(payload.subject.term)) return false;
+    if (params.get('subject') && params.get('subject') !== String(payload.subject.id || 'general')) return false;
     if (params.get('lecture') && params.get('lecture') !== String(payload.lecture.id || '')) return false;
     const scope = params.get('scope') || 'all';
     if (scope === 'whole' && payload.lecture.id) return false;
@@ -224,7 +231,7 @@
         }
         editor.savedBody = payload.body;
         editor.savedTitle = payload.title;
-        editor.subjectId = payload.subject.id;
+        editor.subjectId = payload.subject.id ?? '';
         editor.lectureId = payload.lecture.id || '';
         updateCard(editor.card, payload);
         dialog.querySelector('[data-last-edited]').textContent = `Last edited: ${payload.updated_label}`;
@@ -267,6 +274,8 @@
     if (!moveSubjectSlot || !moveLectureSlot) return;
     const subjectId = moveSubjectSlot.value;
     moveLectureSlot.disabled = !subjectId;
+    moveLectureSlot.hidden = !subjectId;
+    if (moveLectureLabel) moveLectureLabel.hidden = !subjectId;
     Array.from(moveLectureSlot.options).forEach((option) => {
       if (!option.value) return;
       option.hidden = !subjectId || String(moveLectureMap[option.value]) !== subjectId;
@@ -280,28 +289,26 @@
     if (!saved) return;
     const moveStatus = movePanel.querySelector('[data-move-status]');
     moveStatus.textContent = '';
-    if (!movePanel.dataset.loaded) {
-      moveStatus.textContent = 'Loading subjects?';
-      try {
-        const response = await fetch(editor.editUrl, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-        const html = await response.text();
-        const parsed = new DOMParser().parseFromString(html, 'text/html');
-        const sourceForm = parsed.querySelector('[data-ajax-note-form]');
-        const sourceSubject = sourceForm?.querySelector('select[name="subject"]');
-        const sourceLecture = sourceForm?.querySelector('select[name="lecture"]');
-        if (!sourceSubject || !sourceLecture) throw new Error('Move controls unavailable');
-        moveSubjectSlot.replaceChildren(...Array.from(sourceSubject.children).map((child) => child.cloneNode(true)));
-        moveSubjectSlot.value = editor.subjectId;
-        moveLectureSlot.replaceChildren(...Array.from(sourceLecture.children).map((child) => child.cloneNode(true)));
-        moveLectureSlot.value = editor.lectureId;
-        const map = parsed.querySelector('#note-lecture-subject-map');
-        moveLectureMap = JSON.parse(map?.textContent || '{}');
-        movePanel.dataset.loaded = 'true';
-        filterMoveLectures();
-      } catch (error) {
-        moveStatus.textContent = 'Could not load your subjects. Please try again.';
-        return;
-      }
+    // Reload every time: the choices and selection depend on the open note.
+    moveStatus.textContent = 'Loading subjects?';
+    try {
+      const response = await fetch(editor.editUrl, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const html = await response.text();
+      const parsed = new DOMParser().parseFromString(html, 'text/html');
+      const sourceForm = parsed.querySelector('[data-ajax-note-form]');
+      const sourceSubject = sourceForm?.querySelector('select[name="subject"]');
+      const sourceLecture = sourceForm?.querySelector('select[name="lecture"]');
+      if (!sourceSubject || !sourceLecture) throw new Error('Move controls unavailable');
+      moveSubjectSlot.replaceChildren(...Array.from(sourceSubject.children).map((child) => child.cloneNode(true)));
+      moveSubjectSlot.value = editor.subjectId;
+      moveLectureSlot.replaceChildren(...Array.from(sourceLecture.children).map((child) => child.cloneNode(true)));
+      moveLectureSlot.value = editor.lectureId;
+      const map = parsed.querySelector('#note-lecture-subject-map');
+      moveLectureMap = JSON.parse(map?.textContent || '{}');
+      filterMoveLectures();
+    } catch (error) {
+      moveStatus.textContent = 'Could not load your subjects. Please try again.';
+      return;
     }
     movePanel.hidden = false;
     moveStatus.textContent = '';
@@ -309,7 +316,8 @@
   };
 
   const saveMove = async () => {
-    if (!editor || !moveSubjectSlot.value) return;
+    // An empty value is the general note option; -1 means nothing is selected.
+    if (!editor || moveSubjectSlot.selectedIndex < 0) return;
     const moveStatus = movePanel.querySelector('[data-move-status]');
     moveStatus.textContent = 'Moving?';
     try {
@@ -321,7 +329,7 @@
       }
       editor.savedTitle = payload.title;
       editor.savedBody = payload.body;
-      editor.subjectId = payload.subject.id;
+      editor.subjectId = payload.subject.id ?? '';
       editor.lectureId = payload.lecture.id || '';
       updateCard(editor.card, payload);
       if (!cardMatchesCurrentView(editor.card, payload)) {
@@ -438,6 +446,7 @@
     if (event.target.matches('.note-form-card select[name="subject"]')) filterAddLectures(event.target.closest('form'));
   });
   moveSubjectSlot.addEventListener('change', filterMoveLectures);
+  filterAddLectures(document);
 
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();

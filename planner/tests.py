@@ -12,8 +12,9 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command, CommandError
-from django.db import IntegrityError, transaction
-from django.test import TestCase, override_settings
+from django.db import IntegrityError, connection, transaction
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.template import Template, Context
 from django.utils import timezone
 from django.urls import reverse
@@ -25,6 +26,7 @@ from .catalog import build_catalog_payload
 from .models import Assessment, Course, Exam, GPAStart, GPASnapshot, Lecture, Note, ProgramCourse, Subject, Task, UserProfile
 from .assessment_utils import due_date_label, overdue_assessments, upcoming_assessments
 from .exams import exam_badges, exams_for_term
+from .export_utils import build_user_export
 from .gpa_utils import by_term_breakdown, gpa_summary, round_gpa, with_starting_point
 from .schedule_utils import DAY_ORDER, SCHEDULE_DAYS, find_conflicts, group_by_day, today_lectures
 from .terms import canonical_term, current_term, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours
@@ -2190,6 +2192,198 @@ class NoteKeepTests(TestCase):
         foreign_note = Note.objects.create(user=self.other_user, subject=self.foreign_subject, body="Private")
         self.assertEqual(self.client.post(reverse("note_delete", args=[foreign_note.pk])).status_code, 404)
         self.assertTrue(Note.objects.filter(pk=foreign_note.pk).exists())
+
+
+@override_settings(CURRENT_TERM="Fall 2027", PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class GeneralNoteTests(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.user = users.create_user(username="general-owner", password="pass123")
+        self.other_user = users.create_user(username="general-other", password="pass123")
+        self.subject = self.make_subject(self.user, "GEN101", "Fall 2027")
+        self.second_subject = self.make_subject(self.user, "GEN102", "fall 2027")
+        self.old_subject = self.make_subject(self.user, "GENOLD", "Spring 2027")
+        self.foreign_subject = self.make_subject(self.other_user, "GENPRIV", "Fall 2027")
+        self.lecture = Lecture.objects.create(subject=self.subject, day_of_week="mon", start_time=time(9), end_time=time(10))
+        self.client.force_login(self.user)
+
+    def make_subject(self, user, code, term):
+        course = Course.objects.create(code=code, name=f"Subject {code}", credits=3)
+        return Subject.objects.create(user=user, course=course, term=term)
+
+    def make_note(self, **kwargs):
+        return Note.objects.create(**{"user": self.user, "body": "General body", **kwargs})
+
+    def payload(self, **kwargs):
+        return {"subject": "", "lecture": "", "title": "General title", "body": "General body", **kwargs}
+
+    def ajax_post(self, url, data):
+        return self.client.post(url, data, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+
+    def bodies(self, **query):
+        response = self.client.get(reverse("notes"), query)
+        self.assertEqual(response.status_code, 200)
+        return {card["note"].body for card in response.context["note_cards"]}
+
+    def test_create_ignores_a_posted_user(self):
+        response = self.client.post(reverse("note_add"), self.payload(user=self.other_user.pk))
+        self.assertRedirects(response, reverse("notes"))
+        note = Note.objects.get()
+        self.assertEqual((note.user, note.subject, note.lecture), (self.user, None, None))
+
+    def test_edit_keeps_note_general_and_ignores_a_posted_user(self):
+        note = self.make_note()
+        response = self.ajax_post(reverse("note_edit", args=[note.pk]), self.payload(body="Edited", user=self.other_user.pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["subject"], {"id": None, "name": "General note", "code": "", "term": ""})
+        note.refresh_from_db()
+        self.assertEqual((note.body, note.user, note.subject), ("Edited", self.user, None))
+
+    def test_delete_general_note(self):
+        note = self.make_note()
+        self.assertRedirects(self.client.post(reverse("note_delete", args=[note.pk])), reverse("notes"))
+        self.assertFalse(Note.objects.exists())
+
+    def test_move_between_general_and_subject(self):
+        note = self.make_note(subject=self.subject, lecture=self.lecture)
+        url = reverse("note_edit", args=[note.pk])
+        self.assertEqual(self.ajax_post(url, self.payload()).status_code, 200)
+        note.refresh_from_db()
+        self.assertEqual((note.subject, note.lecture), (None, None))
+        response = self.ajax_post(url, self.payload(subject=self.subject.pk, lecture=self.lecture.pk))
+        self.assertEqual(response.json()["subject"]["id"], self.subject.pk)
+        note.refresh_from_db()
+        self.assertEqual((note.subject, note.lecture), (self.subject, self.lecture))
+
+    def test_server_rejects_invalid_subject_and_lecture_combinations(self):
+        note = self.make_note()
+        foreign_lecture = Lecture.objects.create(subject=self.foreign_subject, day_of_week="tue", start_time=time(9), end_time=time(10))
+        cases = [
+            ("lecture", self.payload(lecture=self.lecture.pk)),
+            ("lecture", self.payload(subject=self.second_subject.pk, lecture=self.lecture.pk)),
+            ("lecture", self.payload(lecture=foreign_lecture.pk)),
+            ("subject", self.payload(subject=self.foreign_subject.pk)),
+        ]
+        for url in (reverse("note_add"), reverse("note_edit", args=[note.pk])):
+            for field, data in cases:
+                with self.subTest(url=url, data=data):
+                    response = self.ajax_post(url, data)
+                    self.assertEqual(response.status_code, 422)
+                    self.assertIn(field, response.context["form"].errors)
+        self.assertEqual(Note.objects.count(), 1)
+        note.refresh_from_db()
+        self.assertEqual((note.subject, note.lecture), (None, None))
+
+    def test_form_offers_general_first_but_a_locked_subject_stays_required(self):
+        self.assertEqual(list(NoteForm(user=self.user).fields["subject"].choices)[0], ("", "General note (no subject)"))
+        response = self.ajax_post(f"{reverse('note_add')}?subject={self.subject.pk}", self.payload())
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("subject", response.context["form"].errors)
+        self.assertFalse(Note.objects.exists())
+
+    def test_filter_all_subjects_and_search(self):
+        self.make_note(body="General one")
+        self.make_note(body="Subject one", subject=self.subject)
+        self.make_note(body="Old one", subject=self.old_subject)
+        self.make_note(body="Secret one", user=self.other_user)
+        self.assertEqual(self.bodies(), {"General one", "Subject one"})
+        self.assertEqual(self.bodies(subject="general"), {"General one"})
+        self.assertEqual(self.bodies(subject="general", lecture=self.lecture.pk), {"General one"})
+        self.assertEqual(self.bodies(subject=self.subject.pk), {"Subject one"})
+        self.assertEqual(self.bodies(q="general"), {"General one"})
+        with override_settings(CURRENT_TERM="Spring 2027"):
+            self.assertEqual(self.bodies(), {"General one", "Old one"})
+
+    def test_general_card_shows_its_title_instead_of_a_subject_heading(self):
+        hidden_heading = "data-card-subject hidden>"
+        note = self.make_note(subject=self.subject, title="My title")
+        self.assertNotContains(self.client.get(reverse("notes")), hidden_heading)
+        note.subject = None
+        note.save()
+        response = self.client.get(reverse("notes"), {"subject": "general"})
+        self.assertContains(response, hidden_heading)
+        self.assertContains(response, "data-card-title>My title</p>")
+        self.assertNotContains(response, ">General</span>")
+        self.assertContains(response, '<option value="general" selected>General notes</option>', html=True)
+        self.assertContains(response, 'data-note-subject-id=""')
+
+    def test_student_without_subjects_can_add_notes(self):
+        self.client.force_login(get_user_model().objects.create_user(username="general-new", password="pass123"))
+        self.assertContains(self.client.get(reverse("notes")), "data-note-dialog")
+        self.assertRedirects(self.client.post(reverse("note_add"), self.payload()), reverse("notes"))
+        self.assertEqual(self.bodies(), {"General body"})
+
+    def test_another_users_general_note_is_hidden_and_returns_404(self):
+        note = self.make_note(user=self.other_user, body="Secret")
+        edit_url = reverse("note_edit", args=[note.pk])
+        self.assertEqual(self.client.get(edit_url).status_code, 404)
+        self.assertEqual(self.ajax_post(edit_url, self.payload()).status_code, 404)
+        self.assertEqual(self.client.post(reverse("note_delete", args=[note.pk])).status_code, 404)
+        self.assertEqual(self.bodies(), set())
+        self.assertEqual(self.client.get(reverse("dashboard")).context["recent_notes"], [])
+        note.refresh_from_db()
+        self.assertEqual(note.body, "Secret")
+
+    def test_dashboard_subject_page_export_and_counts(self):
+        self.make_note(body="General one")
+        self.make_note(body="Secret one", user=self.other_user)
+        recent = self.client.get(reverse("dashboard")).context["recent_notes"]
+        self.assertEqual([item["subject"] for item in recent], ["General note"])
+        detail = self.client.get(reverse("subject_detail", args=[self.subject.pk]))
+        self.assertEqual(detail.context["subject_notes"], [])
+        self.assertEqual(self.client.get(reverse("settings")).context["account_counts"]["notes"], 1)
+        exported = build_user_export(self.user)["notes"]
+        self.assertEqual([(item["body"], item["subject_id"]) for item in exported], [("General one", None)])
+
+    def test_deleting_a_subject_keeps_general_notes(self):
+        general = self.make_note()
+        self.make_note(subject=self.subject)
+        self.subject.delete()
+        self.assertEqual(list(Note.objects.all()), [general])
+
+    def test_admin_handles_general_notes_and_rejects_a_lecture_without_subject(self):
+        note = self.make_note(title="Admin general")
+        self.client.force_login(get_user_model().objects.create_superuser(username="general-admin", password="pass123"))
+        self.assertContains(self.client.get(reverse("admin:planner_note_changelist")), "Admin general")
+        change_url = reverse("admin:planner_note_change", args=[note.pk])
+        self.assertEqual(self.client.get(change_url).status_code, 200)
+        data = {"user": self.user.pk, "subject": "", "lecture": self.lecture.pk, "title": "", "body": "Changed"}
+        self.assertContains(self.client.post(change_url, data), "Choose a subject before choosing a lecture.")
+        self.assertEqual(self.client.post(change_url, {**data, "lecture": ""}).status_code, 302)
+
+
+class GeneralNoteMigrationTests(TransactionTestCase):
+    def migrate(self, name):
+        executor = MigrationExecutor(connection)
+        executor.migrate([("planner", name)])
+        return MigrationExecutor(connection).loader.project_state([("planner", name)]).apps
+
+    def setUp(self):
+        latest = MigrationExecutor(connection).loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
+
+    def test_existing_notes_keep_every_value_and_general_notes_become_possible(self):
+        apps = self.migrate("0013_semesterconfig")
+        course = apps.get_model("planner", "Course").objects.create(code="MIG101", name="Migration", credits=3)
+        OldNote = apps.get_model("planner", "Note")
+        for username in ("migration-a", "migration-b"):
+            user = apps.get_model("auth", "User").objects.create(username=username)
+            subject = apps.get_model("planner", "Subject").objects.create(user=user, course=course, term="Fall 2027")
+            lecture = apps.get_model("planner", "Lecture").objects.create(
+                subject=subject, day_of_week="mon", start_time=time(9), end_time=time(10),
+            )
+            OldNote.objects.create(user=user, subject=subject, lecture=lecture, title=username, body="With lecture")
+            OldNote.objects.create(user=user, subject=subject, title=username, body="Without lecture")
+        before = list(OldNote.objects.order_by("pk").values())
+        self.assertEqual(len(before), 4)
+
+        NewNote = self.migrate("0014_note_subject_optional").get_model("planner", "Note")
+
+        self.assertEqual(list(NewNote.objects.order_by("pk").values()), before)
+        for note in NewNote.objects.select_related("subject"):
+            self.assertEqual(note.user_id, note.subject.user_id)
+        general = NewNote.objects.create(user_id=before[0]["user_id"], body="General")
+        self.assertIsNone(general.subject_id)
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], CURRENT_TERM="Fall 2026")

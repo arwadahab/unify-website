@@ -25,7 +25,7 @@ from .models import Assessment, Course, Exam, GPAStart, GPASnapshot, Lecture, No
 from .assessment_utils import upcoming_assessments
 from .catalog import build_catalog_payload
 from .schedule_utils import DAY_LABELS, DAY_ORDER, SCHEDULE_DAYS, WEEKDAY_TO_DAY, group_by_day, lectures_for_term, visible_lectures_for_term
-from .terms import canonical_term, current_term, current_term_subjects, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours, unique_terms
+from .terms import canonical_term, current_term, current_term_notes, current_term_subjects, filter_term_queryset, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours, unique_terms
 from .dashboard_utils import build_dashboard_context
 from .export_utils import build_user_export
 from .exams import EXAM_TABS, exam_badges, exam_calendar, exams_for_term
@@ -63,7 +63,6 @@ def page(request, page_name):
 
 
 def _account_counts(user):
-    subject_ids = Subject.objects.filter(user=user).values("pk")
     note_table_exists = Note._meta.db_table in connection.introspection.table_names()
     exam_table_exists = Exam._meta.db_table in connection.introspection.table_names()
     schedule_lecture_count = Lecture.objects.filter(subject__user=user, day_of_week__in=SCHEDULE_DAYS).count()
@@ -74,7 +73,7 @@ def _account_counts(user):
         "assessments_pending": Assessment.objects.filter(subject__user=user, status=Assessment.Status.PENDING).count(),
         "assessments_done": Assessment.objects.filter(subject__user=user, status=Assessment.Status.DONE).count(),
         "tasks": Task.objects.filter(user=user).count(),
-        "notes": Note.objects.filter(user=user, subject_id__in=subject_ids).count() if note_table_exists else 0,
+        "notes": Note.objects.filter(user=user).count() if note_table_exists else 0,
         "gpa_snapshots": GPASnapshot.objects.filter(user=user).count(),
         "gpa_start": GPAStart.objects.filter(user=user).count(),
         "exams": exam_count,
@@ -147,12 +146,13 @@ def notes_list(request):
     term_subjects = subjects
     selected_subject = request.GET.get("subject", "")
     subject_ids = {str(subject.pk) for subject in term_subjects}
-    if selected_subject not in subject_ids:
+    general_only = selected_subject == "general"
+    if not general_only and selected_subject not in subject_ids:
         selected_subject = ""
 
     lectures = Lecture.objects.filter(subject__user=request.user, subject_id=selected_subject, day_of_week__in=SCHEDULE_DAYS).select_related(
         "subject", "subject__course",
-    ).order_by("day_of_week", "start_time") if selected_subject else Lecture.objects.none()
+    ).order_by("day_of_week", "start_time") if selected_subject and not general_only else Lecture.objects.none()
     selected_lecture = request.GET.get("lecture", "")
     lecture_ids = {str(lecture.pk) for lecture in lectures}
     if not selected_subject or selected_lecture not in lecture_ids:
@@ -162,11 +162,10 @@ def notes_list(request):
     if scope not in {"all", "whole", "lecture"}:
         scope = "all"
     search_query = request.GET.get("q", "").strip()
-    notes = Note.objects.filter(user=request.user, subject__user=request.user).select_related(
-        "subject", "subject__course", "lecture",
-    )
-    notes = notes.filter(subject__in=current_term_subjects(request.user))
-    if selected_subject:
+    notes = current_term_notes(request.user).select_related("subject", "subject__course", "lecture")
+    if general_only:
+        notes = notes.filter(subject__isnull=True)
+    elif selected_subject:
         notes = notes.filter(subject_id=selected_subject)
     if selected_lecture:
         notes = notes.filter(lecture_id=selected_lecture)
@@ -192,7 +191,6 @@ def notes_list(request):
         "note_cards": note_cards,
         "subjects": subjects,
         "current_term_name": current_term(),
-        "has_subjects": bool(subjects),
         "has_nonterm_filters": bool(selected_subject or selected_lecture or search_query or scope != "all"),
         "lecture_options": lectures,
         "selected_subject": selected_subject,
@@ -236,7 +234,7 @@ def _note_form_response(request, form, *, next_url, locked_subject=None, locked_
         "locked_lecture": locked_lecture,
         "page_title": "Edit note" if form.instance.pk else "Add note",
         "active_page": "notes",
-        "page_subtitle": "Save notes for a subject or lecture",
+        "page_subtitle": "Save a general note, or one for a subject or lecture",
         "nav_items": NAV_ITEMS,
     }, status=status)
 
@@ -292,9 +290,9 @@ def note_edit(request, note_id):
                     "updated_label": date_format(timezone.localtime(note.updated_at), "M j, Y, P"),
                     "subject": {
                         "id": note.subject_id,
-                        "name": note.subject.course.name,
-                        "code": note.subject.course.code,
-                        "term": note.subject.term,
+                        "name": note.subject.course.name if note.subject else "General note",
+                        "code": note.subject.course.code if note.subject else "",
+                        "term": note.subject.term if note.subject else "",
                     },
                     "lecture": {
                         "id": note.lecture_id,
@@ -356,7 +354,7 @@ def schedule(request, tab="classes"):
 
     if tab == "classes":
         grouped = group_by_day(visible_lectures_for_term(request.user, term).annotate(
-            notes_count=Count("notes", filter=Q(notes__user=request.user, notes__subject__user=request.user)),
+            notes_count=Count("notes", filter=Q(notes__user=request.user)),
         ))
         context.update({
             "days": SCHEDULE_DAYS,
@@ -993,10 +991,10 @@ def subject_detail(request, subject_id):
         subject__user=request.user,
         day_of_week__in=SCHEDULE_DAYS,
     ).select_related("subject", "subject__course").annotate(
-        notes_count=Count("notes", filter=Q(notes__user=request.user, notes__subject__user=request.user)),
+        notes_count=Count("notes", filter=Q(notes__user=request.user)),
     ))
     subject_notes = list(Note.objects.filter(
-        user=request.user, subject=subject, subject__user=request.user,
+        user=request.user, subject=subject,
     ).select_related("lecture").order_by("-updated_at", "-pk")[:5])
     lecture_days = [
         {"key": day, "label": DAY_LABELS[day], "lectures": lectures_by_day[day]}

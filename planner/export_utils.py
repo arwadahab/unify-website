@@ -13,7 +13,6 @@ def build_user_export(user):
     """Return a JSON-serializable export containing only records owned by user."""
     exam_table_exists = Exam._meta.db_table in connection.introspection.table_names()
     subjects = list(Subject.objects.filter(user=user).select_related("course").order_by("pk"))
-    subject_ids = [subject.pk for subject in subjects]
     data = {
         "profile": {
             "username": user.username,
@@ -120,6 +119,6 @@ def build_user_export(user):
                 "created_at": _iso(note.created_at),
                 "updated_at": _iso(note.updated_at),
             }
-            for note in Note.objects.filter(user=user, subject_id__in=subject_ids).order_by("pk")
+            for note in Note.objects.filter(user=user).order_by("pk")
         ]
     return data

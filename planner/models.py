@@ -2,6 +2,7 @@ from datetime import timedelta
 import re
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -359,7 +360,10 @@ class Exam(models.Model):
 
 class Note(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notes")
-    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="notes")
+    # A note without a subject is a general note.
+    subject = models.ForeignKey(
+        Subject, null=True, blank=True, on_delete=models.CASCADE, related_name="notes",
+    )
     lecture = models.ForeignKey(
         Lecture, null=True, blank=True, on_delete=models.SET_NULL, related_name="notes",
     )
@@ -371,6 +375,15 @@ class Note(models.Model):
     class Meta:
         ordering = ["-updated_at", "-pk"]
         indexes = [models.Index(fields=["user", "subject", "updated_at"], name="note_user_subject_updated_idx")]
+
+    def clean(self):
+        super().clean()
+        if not self.lecture_id:
+            return
+        if not self.subject_id:
+            raise ValidationError({"lecture": "Choose a subject before choosing a lecture."})
+        if self.lecture.subject_id != self.subject_id:
+            raise ValidationError({"lecture": "Choose a lecture from the selected subject."})
 
     def __str__(self):
         first_line = self.body.splitlines()[0] if self.body.splitlines() else ""
