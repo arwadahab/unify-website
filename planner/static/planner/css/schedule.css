@@ -39,17 +39,6 @@
 .lecture-form-fields { display: grid; gap: 13px; }
 .lecture-form-fields .subject-form-field input, .lecture-form-fields .subject-form-field select { width: 100%; min-height: 42px; padding: 9px 11px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 9px; font: inherit; font-size: 13px; }
 .lecture-form-fields .subject-form-field input:focus, .lecture-form-fields .subject-form-field select:focus { outline: 3px solid var(--primary-light); outline-offset: 1px; border-color: var(--primary); }
-.reminder-picker { position: relative; }
-.lecture-form-fields .reminder-picker .reminder-native { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0,0,0,0) !important; white-space: nowrap !important; clip-path: inset(50%); }
-.reminder-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 42px; padding: 9px 11px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 9px; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.reminder-trigger:hover, .reminder-trigger[aria-expanded="true"] { border-color: var(--primary); }
-.reminder-trigger:focus-visible { outline: 3px solid var(--primary-light); outline-offset: 1px; }
-.reminder-trigger i { color: var(--text-muted); font-size: 11px; }
-.reminder-menu { position: absolute; top: calc(100% + 5px); right: 0; left: 0; z-index: 40; max-height: min(230px, 40vh); overflow-y: auto; padding: 5px; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(20,16,20,.18); }
-.reminder-menu.opens-up { top: auto; bottom: calc(100% + 5px); }
-.reminder-menu[hidden] { display: none; }
-.reminder-option { display: block; width: 100%; min-height: 38px; padding: 0 10px; color: var(--text); background: transparent; border: 0; border-radius: 7px; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.reminder-option:hover, .reminder-option[aria-selected="true"] { color: var(--primary); background: var(--primary-light); }
 .lecture-form-fields .subject-form-field .readonly-value { font-size: 12px; }
 .lecture-time-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .lecture-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; padding-top: 5px; }

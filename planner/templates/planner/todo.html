@@ -1,6 +1,6 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/todo.css' %}?v=10"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}?v=4"><style>
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/todo.css' %}?v=11"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}?v=4"><style>
   .todo-confirm-dialog { width: min(390px, calc(100vw - 30px)); padding: 23px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 24px 80px rgba(20,16,20,.22); }
   .todo-confirm-dialog::backdrop { background: rgba(31,24,29,.4); }
   .todo-confirm-dialog h2 { margin: 0; font-size: 19px; }
@@ -34,15 +34,7 @@
     {% csrf_token %}<input type="hidden" name="action" value="add">
     <span class="add-icon" aria-hidden="true">+</span>
     <input class="todo-input" type="text" name="title" maxlength="150" placeholder="What do you need to do?" aria-label="Task title" required>
-    <div class="priority-picker">
-      <select class="priority-native" name="priority" aria-label="Priority" aria-hidden="true" tabindex="-1"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
-      <button class="priority-trigger" type="button" aria-label="Priority: Medium" aria-haspopup="menu" aria-expanded="false"><span>Medium</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
-      <div class="priority-menu" role="menu" hidden>
-        <button type="button" role="menuitemradio" aria-checked="false" data-priority="low">Low</button>
-        <button type="button" role="menuitemradio" aria-checked="true" data-priority="medium">Medium</button>
-        <button type="button" role="menuitemradio" aria-checked="false" data-priority="high">High</button>
-      </div>
-    </div>
+    <select class="task-priority-select" name="priority" aria-label="Priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
     <select class="task-reminder-select" name="remind_before_minutes" aria-label="Reminder" disabled>
       <option value="">No reminder</option><option value="10">10 min before</option><option value="15">15 min before</option><option value="30">30 min before</option><option value="60">1 hour before</option><option value="120">2 hours before</option><option value="1440">1 day before</option>
     </select>
@@ -174,6 +166,5 @@
   });
 </script>
 <script src="{% static 'planner/js/datetime_picker.js' %}?v=4" defer></script>
-<script src="{% static 'planner/js/todo_priority.js' %}?v=1" defer></script>
 <script src="{% static 'planner/js/task_reminder.js' %}?v=1" defer></script>
 {% endblock %}

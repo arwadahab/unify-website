@@ -2494,6 +2494,26 @@ class ReminderTests(TestCase):
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class SelectMenuTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="menu-owner", password="pass123")
+        self.client.force_login(self.user)
+
+    def test_shared_script_is_loaded_once_on_every_page_with_a_select(self):
+        for name in ("todo", "notes", "assignments", "schedule", "gpa", "subjects", "note_add", "exam_add", "lecture_add", "assessment_add"):
+            with self.subTest(page=name):
+                self.assertContains(self.client.get(reverse(name)), "planner/js/select_menu.js", count=1)
+
+    def test_old_pickers_are_gone_and_real_selects_remain(self):
+        todo = self.client.get(reverse("todo"))
+        self.assertNotContains(todo, "priority-menu")
+        self.assertContains(todo, '<select class="task-priority-select" name="priority" aria-label="Priority">')
+        self.assertContains(todo, '<option value="medium" selected>Medium</option>', html=True)
+        exam = self.client.get(reverse("exam_add"))
+        self.assertNotContains(exam, "data-reminder-picker")
+        self.assertContains(exam, '<select name="remind_before_minutes"')
+
+
 class BrandingTests(TestCase):
     def test_login_and_signup_show_logos_and_favicon(self):
         for name, title in (("login", "Log in"), ("signup", "Sign up")):

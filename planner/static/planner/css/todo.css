@@ -12,15 +12,7 @@
 .todo-add-form .todo-input { flex: 1 1 auto; width: auto; }
 .todo-add-form select, .edit-task-card select, .edit-task-card input { min-width: 143px; height: 39px; padding: 0 12px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 9px; font: inherit; }
 .todo-add-form .task-reminder-select { min-width: 150px; }
-.priority-picker { position: relative; flex: 0 0 157px; width: 157px; }
-.priority-native { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
-.priority-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 39px; padding: 0 12px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 9px; font: inherit; text-align: left; cursor: pointer; }
-.priority-trigger:hover, .priority-trigger[aria-expanded="true"] { border-color: var(--primary); }
-.priority-trigger i { color: var(--text-muted); font-size: 11px; }
-.priority-menu { position: absolute; top: calc(100% + 5px); left: 0; z-index: 30; width: 100%; padding: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-card); }
-.priority-menu[hidden] { display: none; }
-.priority-menu button { display: block; width: 100%; min-height: 34px; padding: 0 10px; color: var(--text); background: transparent; border: 0; border-radius: 7px; text-align: left; cursor: pointer; }
-.priority-menu button:hover, .priority-menu button[aria-checked="true"] { color: var(--primary); background: var(--primary-light); }
+.todo-add-form .select-menu { flex: 0 0 157px; }
 .todo-add-form .dt-picker { width: 44px; flex: 0 0 44px; }
 .todo-add-form .dt-trigger { min-height: 39px; padding: 0; color: var(--surface); background: var(--primary); border: 1px solid var(--primary); border-radius: 9px; box-shadow: 0 5px 11px rgba(92,16,16,.15); font-weight: 700; text-align: center; }
 .todo-add-form .dt-trigger i { font-size: 16px; }
@@ -35,7 +27,6 @@
 .todo-add-form .dt-panel .dt-step-value, .todo-add-form .dt-panel .dt-colon { font-size: 1em; }
 .todo-add-form .dt-panel .dt-ampm button { min-height: 24px; padding: 0 7px; font-size: 10px; }
 .todo-add-form select:focus, .edit-task-card select:focus, .edit-task-card input:focus, .todo-input:focus-visible { outline: 3px solid var(--primary-light); outline-offset: 1px; }
-.priority-trigger:focus-visible { outline: 3px solid var(--primary-light); outline-offset: 1px; }
 .add-button { min-height: 39px; padding: 0 17px; color: var(--surface); background: var(--primary); border: 1px solid var(--primary); border-radius: 9px; box-shadow: 0 5px 11px rgba(92,16,16,.15); font-weight: 700; cursor: pointer; }
 .add-button:hover { color: var(--surface); background: var(--primary-dark); border-color: var(--primary-dark); }
 .todo-tabs { display: flex; gap: 2px; margin-bottom: 11px; }
@@ -105,7 +96,7 @@
   .todo-add-form .add-icon { align-self: center; }
   .todo-input { flex: 1 1 calc(100% - 48px); }
   .todo-add-form select { flex: 1; }
-  .priority-picker { flex: 1 1 157px; }
+  .todo-add-form .select-menu { flex: 1 1 143px; }
   .todo-row { align-items: flex-start; flex-wrap: wrap; gap: 8px 11px; padding: 16px 0; }
   .todo-selection-controls { flex-wrap: wrap; justify-content: flex-end; }
   .todo-title { flex: 1 1 calc(100% - 40px); padding-top: 2px; }
