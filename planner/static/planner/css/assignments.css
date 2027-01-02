@@ -96,14 +96,6 @@
 .assessment-weight-input > span { position:absolute; top:50%; right:12px; color:var(--text-muted); font-size:12px; transform:translateY(-50%); }
 .assessment-note-counter { color:var(--text-muted); font-size:10px; }
 .assessment-form-fields .field-error,.assessment-form-body > .field-error,.assessment-type-choice .field-error { margin:2px 0 0; color:#b42318; font-size:11px; }
-.assessment-dialog .dt-panel { width:min(300px,calc(100vw - 56px)); max-height:min(390px,55dvh); overflow-y:auto; padding:8px; font-size:11px; }
-.assessment-dialog .dt-panel button { min-height:27px; font-size:11px; }
-.assessment-dialog .dt-panel .dt-day { min-height:24px; }
-.assessment-dialog .dt-panel .dt-quick,.assessment-dialog .dt-panel .dt-times { margin-top:6px; }
-.assessment-dialog .dt-panel .dt-custom { margin:8px 0; }
-.assessment-dialog .dt-panel .dt-step button { min-height:20px; width:34px; font-size:9px; }
-.assessment-dialog .dt-panel .dt-step-value,.assessment-dialog .dt-panel .dt-colon { font-size:1em; }
-.assessment-dialog .dt-panel .dt-ampm button { min-height:24px; padding:0 7px; font-size:10px; }
 .assessment-form-actions { position:relative; z-index:1; min-height:68px; align-items:center; padding:12px 22px; background:#fff; border-top:1px solid var(--border); }
 .assessment-form-actions button,.assessment-form-actions a { min-height:40px; font:inherit; font-size:12px; }
 .assessment-form-card:not(.assessment-dialog-form) .assessment-form-body { padding:0; overflow:visible; }

@@ -13,6 +13,8 @@
     const action = form.dataset.editMode === "true" ? "Edit" : "Add";
     if (title) title.textContent = `${action} ${kind}`;
     if (save) save.textContent = `Save ${kind}`;
+    const times = form.querySelector("[data-time-range]");
+    if (times) times.dataset.timeRange = `${kind[0].toUpperCase()}${kind.slice(1)} time`;
   });
   if (!lectureDialog || !lectureContent || !confirmDialog) return;
 
@@ -26,7 +28,6 @@
         });
         if (!response.ok) throw new Error("Unable to load the lecture form");
         lectureContent.innerHTML = await response.text();
-        window.initDateTimePickers?.(lectureContent);
         lectureDialog.showModal();
         lectureContent.querySelector("select, input")?.focus();
       } catch (error) {
@@ -79,7 +80,6 @@
       return;
     }
     lectureContent.innerHTML = await response.text();
-    window.initDateTimePickers?.(lectureContent);
     if (response.status === 422) {
       lectureContent.querySelector(".has-error select, .has-error input")?.focus();
     }

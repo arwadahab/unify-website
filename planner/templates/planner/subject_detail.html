@@ -1,6 +1,6 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}"><link rel="stylesheet" href="{% static 'planner/css/assignments.css' %}"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/subjects.css' %}"><link rel="stylesheet" href="{% static 'planner/css/schedule.css' %}"><link rel="stylesheet" href="{% static 'planner/css/assignments.css' %}?v=4"><link rel="stylesheet" href="{% static 'planner/css/notes.css' %}">{% endblock %}
 {% block content %}
 <section class="subject-detail-page">
   <a class="subject-back-link" href="{% url 'subjects' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to subjects</a>
@@ -95,8 +95,7 @@
     if (event.target === removeDialog) removeDialog.close();
   });
 </script>
-<script src="{% static 'planner/js/lecture_dialog.js' %}" defer></script>
-<script src="{% static 'planner/js/assessment_dialog.js' %}" defer></script>
-<script src="{% static 'planner/js/datetime_picker.js' %}" defer></script>
+<script src="{% static 'planner/js/lecture_dialog.js' %}?v=2" defer></script>
+<script src="{% static 'planner/js/assessment_dialog.js' %}?v=2" defer></script>
 <script src="{% static 'planner/js/note_dialog.js' %}" defer></script>
 {% endblock %}

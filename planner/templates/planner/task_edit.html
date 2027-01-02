@@ -1,6 +1,6 @@
 {% extends 'planner/base.html' %}
 {% load static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/todo.css' %}?v=11"><link rel="stylesheet" href="{% static 'planner/css/datetime_picker.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'planner/css/todo.css' %}?v=12">{% endblock %}
 {% block content %}
 <section class="todo-page edit-page">
   <header class="todo-heading"><div><h1>Edit task</h1><p>Update your task details.</p></div></header>
@@ -13,6 +13,5 @@
     <div class="edit-actions"><a href="{% url 'todo' %}">Cancel</a><button class="add-button" type="submit">Save changes</button></div>
   </form>
 </section>
-<script src="{% static 'planner/js/datetime_picker.js' %}" defer></script>
 <script src="{% static 'planner/js/task_reminder.js' %}?v=1" defer></script>
 {% endblock %}

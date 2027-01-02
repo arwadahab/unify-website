@@ -19,7 +19,7 @@
       <label for="{{ form.date.id_for_label }}">Date</label>{{ form.date }}
       {% for error in form.date.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
     </div>
-    <div class="lecture-time-fields">
+    <div class="lecture-time-fields" data-time-range="Exam time">
       <div class="subject-form-field {% if form.start_time.errors %}has-error{% endif %}">
         <label for="{{ form.start_time.id_for_label }}">Start time <span>(optional)</span></label>{{ form.start_time }}
         {% for error in form.start_time.errors %}<p class="field-error">{{ error }}</p>{% endfor %}

@@ -8,7 +8,6 @@
   const loadForm = async (url) => {
     const response = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
     content.innerHTML = await response.text();
-    window.initDateTimePickers?.(content);
     if (!dialog.open) dialog.showModal();
     updateCounter();
   };
@@ -61,7 +60,6 @@
       return;
     }
     content.innerHTML = await response.text();
-    window.initDateTimePickers?.(content);
     updateCounter();
   });
   dialog?.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });

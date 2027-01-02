@@ -153,6 +153,10 @@ class LectureForm(forms.ModelForm):
             "kind", "subject", "day_of_week", "start_time", "end_time", "room",
             "remind_before_minutes",
         )
+        widgets = {
+            "start_time": forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
+            "end_time": forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
+        }
 
     def __init__(self, *args, user=None, term=None, locked_subject=None, **kwargs):
         self.user = user

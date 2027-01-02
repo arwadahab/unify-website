@@ -2514,6 +2514,41 @@ class SelectMenuTests(TestCase):
         self.assertContains(exam, '<select name="remind_before_minutes"')
 
 
+class DateTimePickerTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="picker-owner", password="pass123")
+        self.client.force_login(self.user)
+
+    def test_shared_script_is_loaded_once_and_old_styles_are_gone(self):
+        for name in ("todo", "assignments", "schedule", "exam_add", "lecture_add", "assessment_add"):
+            with self.subTest(page=name):
+                response = self.client.get(reverse(name))
+                self.assertContains(response, "planner/js/datetime_picker.js", count=1)
+                self.assertNotContains(response, "datetime_picker.css")
+
+    def test_lecture_times_are_native_time_inputs_with_saved_values(self):
+        course = Course.objects.create(code="DTP101", name="Picker course", credits=3)
+        subject = Subject.objects.create(user=self.user, course=course, term=current_term())
+        lecture = Lecture.objects.create(subject=subject, day_of_week="mon", start_time=time(13, 7), end_time=time(14, 30))
+        response = self.client.get(reverse("lecture_edit", args=[lecture.pk]))
+        self.assertContains(response, '<input type="time" name="start_time" value="13:07"')
+        self.assertContains(response, '<input type="time" name="end_time" value="14:30"')
+        self.assertContains(response, 'data-time-range="Lecture time"')
+
+    def test_other_date_fields_keep_their_native_type(self):
+        exam = self.client.get(reverse("exam_add"))
+        self.assertContains(exam, 'type="date"', count=1)
+        self.assertContains(exam, 'type="time"', count=2)
+        self.assertContains(exam, 'data-time-range="Exam time"')
+        for name in ("todo", "assessment_add"):
+            self.assertContains(self.client.get(reverse(name)), 'type="datetime-local"')
+
+    def test_server_still_rejects_a_lecture_that_ends_before_it_starts(self):
+        form = LectureForm({"kind": "lecture", "day_of_week": "mon", "start_time": "10:00", "end_time": "09:00"}, user=self.user)
+        self.assertFalse(form.is_valid())
+        self.assertIn("end", str(form.errors).lower())
+
+
 class BrandingTests(TestCase):
     def test_login_and_signup_show_logos_and_favicon(self):
         for name, title in (("login", "Log in"), ("signup", "Sign up")):
