@@ -110,6 +110,8 @@
   .topbar { min-height: 66px; }
   .main-content { padding: 20px 14px 32px; }
   .page-intro { align-items: flex-start; }
+  .dashboard-intro { flex-wrap: wrap; gap: 14px; }
+  .dashboard-intro > div:first-child { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
   .page-intro h1 { font-size: 22px; }
   .date-card { padding: 8px; }
   .lecture-list, .deadline-list, .task-list { padding: 0 14px; }

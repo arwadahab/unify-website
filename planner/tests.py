@@ -1,6 +1,6 @@
 import csv
 import json
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 from decimal import Decimal
 from io import StringIO
 from pathlib import Path
@@ -27,11 +27,16 @@ from .models import Assessment, Course, Exam, GPAStart, GPASnapshot, Lecture, No
 from .assessment_utils import due_date_label, overdue_assessments, upcoming_assessments
 from .exams import exam_badges, exams_for_term
 from .export_utils import build_user_export
+from . import greetings
 from .gpa_utils import by_term_breakdown, cumulative_summary, gpa_summary, retaken_ids, round_gpa, subjects_summary, with_starting_point
 from .schedule_utils import DAY_ORDER, SCHEDULE_DAYS, find_conflicts, group_by_day, today_lectures
 from .terms import canonical_term, current_term, is_current_term, same_term, term_choices, term_sort_key, total_subject_credit_hours
 from .dashboard_utils import time_left_label
 from .reminder_utils import due_reminders, next_lecture_start
+
+# Tests that freeze the clock in the past must not log the user out: the dashboard
+# saves the session, and its expiry is counted from the frozen time.
+LONG_SESSION = 60 * 60 * 24 * 365 * 50
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
@@ -1573,6 +1578,7 @@ class AssessmentTests(TestCase):
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], CURRENT_TERM="Fall 2026")
+@override_settings(SESSION_COOKIE_AGE=LONG_SESSION)
 class DashboardTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
@@ -1595,14 +1601,6 @@ class DashboardTests(TestCase):
     def test_login_required(self):
         self.client.logout()
         self.assertRedirects(self.client.get(self.url), f"{reverse('login')}?next={self.url}")
-
-    def test_dashboard_greeting_uses_username(self):
-        self.user.first_name = "First"
-        self.user.last_name = "Last"
-        self.user.save(update_fields=["first_name", "last_name"])
-        response = self._get_dashboard()
-        self.assertContains(response, "Good to see you, <bdi>dashboard-owner</bdi>")
-        self.assertNotContains(response, "<bdi>First Last</bdi>")
 
     def test_lectures_are_for_today_and_owned_current_term_subjects(self):
         Lecture.objects.create(subject=self.subject, day_of_week="mon", start_time=time(10), end_time=time(11), room="A12")
@@ -2662,7 +2660,7 @@ class UserTextDirectionTests(TestCase):
         response = self.client.get(reverse("dashboard"))
         self.assertContains(response, f'<span class="item-title user-text" dir="auto">{self.MIXED}</span>', count=2)
         self.assertContains(response, "· <bdi>مذكرة short</bdi>")
-        self.assertContains(response, "<bdi>direction-owner</bdi>")
+        self.assertContains(response, '<h1 class="user-text" dir="auto">')
         self.assertContains(response, 'dir="auto">سطر عربي<br>English line</div>')
 
     def test_rooms_doctor_names_and_assessments_are_isolated(self):
@@ -2704,6 +2702,146 @@ class UserTextDirectionTests(TestCase):
         Task.objects.filter(pk=self.task.pk).update(due_at=now + timedelta(minutes=5), remind_before_minutes=10)
         reminder = next(item for item in due_reminders(self.user, now) if item["kind"] == "Task")
         self.assertEqual((reminder["name"], reminder["title"]), (self.MIXED, f"Task: {self.MIXED}"))
+
+
+@override_settings(
+    PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], TIME_ZONE="Africa/Cairo", CURRENT_TERM="Fall 2026",
+)
+@override_settings(SESSION_COOKIE_AGE=LONG_SESSION)
+class GreetingTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="greeting-owner", password="pass123", first_name="Mona")
+        self.subject = self.make_subject(self.user)
+        self.client.force_login(self.user)
+
+    def make_subject(self, user, term="Fall 2026"):
+        course, _ = Course.objects.get_or_create(code="GRT101", name="Greeting course", defaults={"credits": 3})
+        return Subject.objects.create(user=user, course=course, term=term)
+
+    def at(self, hour, minute=0, day=14):
+        """Local time in December 2026; the 14th is a Monday."""
+        return timezone.make_aware(datetime(2026, 12, day, hour, minute))
+
+    def lines(self, now):
+        return greetings.greeting_lines(self.user, now)
+
+    def add_assessment(self, due_at, subject=None, **values):
+        return Assessment.objects.create(
+            subject=subject or self.subject, title="Work", type=Assessment.Type.QUIZ, due_at=due_at, **values,
+        )
+
+    def add_lecture(self, day, subject=None):
+        return Lecture.objects.create(subject=subject or self.subject, day_of_week=day, start_time=time(9), end_time=time(10))
+
+    def visit(self, now, choice=None):
+        with patch("django.utils.timezone.now", return_value=now), \
+             patch("planner.greetings.random.choice", side_effect=choice or (lambda lines: lines[0])):
+            return self.client.get(reverse("dashboard"))
+
+    def test_every_time_boundary_including_midnight(self):
+        boundaries = [
+            ((0, 0), greetings.NIGHT), ((0, 59), greetings.NIGHT),
+            ((1, 0), greetings.LATE_NIGHT), ((4, 59), greetings.LATE_NIGHT),
+            ((5, 0), greetings.EARLY_MORNING), ((7, 59), greetings.EARLY_MORNING),
+            ((8, 0), greetings.MORNING), ((11, 59), greetings.MORNING),
+            ((12, 0), greetings.AFTERNOON), ((16, 59), greetings.AFTERNOON),
+            ((17, 0), greetings.EVENING), ((20, 59), greetings.EVENING),
+            ((21, 0), greetings.NIGHT), ((23, 59), greetings.NIGHT),
+        ]
+        for (hour, minute), slot in boundaries:
+            with self.subTest(time=f"{hour:02d}:{minute:02d}"):
+                extra = greetings.ANY_TIME + (greetings.ANY_TIME_DAYTIME if 5 <= hour < 17 else [])
+                self.assertEqual(self.lines(self.at(hour, minute)), slot + extra)
+
+    def test_time_is_cairo_time_not_utc(self):
+        # 22:30 UTC is 00:30 in Cairo in winter; 23:00 UTC is 01:00.
+        for utc_hour, utc_minute, slot in ((22, 30, greetings.NIGHT), (23, 0, greetings.LATE_NIGHT), (6, 0, greetings.MORNING)):
+            now = datetime(2026, 12, 14, utc_hour, utc_minute, tzinfo=dt_timezone.utc)
+            with self.subTest(utc=utc_hour):
+                response = self.visit(now)
+                self.assertContains(response, slot[0].split("{")[0].strip())
+
+    def test_priority_due_today_then_tomorrow_then_no_lectures_then_time(self):
+        self.add_lecture("tue")
+        now = self.at(10)
+        self.assertEqual(self.lines(now), greetings.NO_LECTURES_TODAY)
+        tomorrow = self.add_assessment(self.at(0, 0, day=15))
+        self.assertEqual(self.lines(now), greetings.DUE_TOMORROW)
+        today = self.add_assessment(self.at(23, 59))
+        self.assertEqual(self.lines(now), greetings.DUE_TODAY)
+        Assessment.objects.filter(pk__in=[today.pk, tomorrow.pk]).update(status=Assessment.Status.DONE)
+        self.assertEqual(self.lines(now), greetings.NO_LECTURES_TODAY)
+        self.add_lecture("mon")
+        self.assertEqual(self.lines(now)[:len(greetings.MORNING)], greetings.MORNING)
+
+    def test_an_assessment_whose_time_has_passed_is_not_due_today(self):
+        self.add_assessment(self.at(10))
+        self.assertEqual(self.lines(self.at(9, 59)), greetings.DUE_TODAY)
+        self.assertNotIn(greetings.DUE_TODAY[0], self.lines(self.at(14)))
+
+    def test_no_lectures_line_hours_and_students_without_any_lectures(self):
+        self.assertNotEqual(self.lines(self.at(10)), greetings.NO_LECTURES_TODAY)
+        self.add_lecture("tue")
+        for hour, minute, shown in ((7, 59, False), (8, 0, True), (16, 59, True), (17, 0, False)):
+            with self.subTest(time=f"{hour:02d}:{minute:02d}"):
+                self.assertEqual(self.lines(self.at(hour, minute)) == greetings.NO_LECTURES_TODAY, shown)
+
+    def test_surprise_quiz_line_only_in_daytime(self):
+        line = greetings.ANY_TIME_DAYTIME[0]
+        for hour, minute, shown in ((4, 59, False), (5, 0, True), (16, 59, True), (17, 0, False), (0, 0, False)):
+            with self.subTest(time=f"{hour:02d}:{minute:02d}"):
+                self.assertEqual(line in self.lines(self.at(hour, minute)), shown)
+
+    def test_deadline_soon_line_needs_a_pending_assessment_within_three_days(self):
+        line = greetings.ANY_TIME_DEADLINE_SOON[0]
+        now = self.at(18)
+        self.assertNotIn(line, self.lines(now))
+        item = self.add_assessment(now + timedelta(days=3))
+        self.assertIn(line, self.lines(now))
+        Assessment.objects.filter(pk=item.pk).update(due_at=now + timedelta(days=3, minutes=1))
+        self.assertNotIn(line, self.lines(now))
+        Assessment.objects.filter(pk=item.pk).update(due_at=now + timedelta(days=2), status=Assessment.Status.DONE)
+        self.assertNotIn(line, self.lines(now))
+
+    def test_same_line_is_never_shown_twice_in_a_row(self):
+        previous = None
+        offered = []
+
+        def choose(lines):
+            offered.append(list(lines))
+            return lines[0]
+
+        for _ in range(6):
+            self.visit(self.at(18), choose)
+            shown = self.client.session[greetings.SESSION_KEY]
+            self.assertNotEqual(shown, previous)
+            self.assertNotIn(previous, offered[-1])
+            previous = shown
+
+    def test_name_falls_back_to_username_and_is_escaped(self):
+        good_morning = lambda lines: "Good morning, {name}"
+        self.assertContains(self.visit(self.at(9), good_morning), '<h1 class="user-text" dir="auto">Good morning, <bdi>Mona</bdi></h1>')
+        for first_name, expected in (("", "greeting-owner"), ("   ", "greeting-owner"), ("<b>{x}</b>", "&lt;b&gt;{x}&lt;/b&gt;")):
+            with self.subTest(first_name=first_name):
+                get_user_model().objects.filter(pk=self.user.pk).update(first_name=first_name)
+                self.client.session.flush()
+                self.client.force_login(self.user)
+                self.assertContains(self.visit(self.at(9), good_morning), f"Good morning, <bdi>{expected}</bdi></h1>")
+
+    def test_other_users_and_other_terms_do_not_change_the_greeting(self):
+        other = get_user_model().objects.create_user(username="greeting-other")
+        for subject in (self.make_subject(other), self.make_subject(self.user, term="Spring 2026")):
+            self.add_assessment(self.at(20), subject=subject)
+            self.add_lecture("tue", subject=subject)
+        self.assertEqual(self.lines(self.at(10)), greetings.MORNING + greetings.ANY_TIME + greetings.ANY_TIME_DAYTIME)
+
+    def test_every_line_can_be_formatted(self):
+        slots = [lines for _, lines in greetings.TIME_SLOTS]
+        groups = [*slots, greetings.ANY_TIME, greetings.ANY_TIME_DAYTIME, greetings.ANY_TIME_DEADLINE_SOON,
+                  greetings.DUE_TODAY, greetings.DUE_TOMORROW, greetings.NO_LECTURES_TODAY]
+        for line in (line for group in groups for line in group):
+            with self.subTest(line=line):
+                self.assertNotIn("{", line.format(name="Mona"))
 
 
 class DateTimePickerTests(TestCase):

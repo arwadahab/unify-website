@@ -20,6 +20,7 @@ from django.utils.dateparse import parse_datetime
 
 from .forms import AssessmentForm, DeleteAccountForm, ExamForm, GPAStartForm, GPASnapshotForm, LectureForm, NoteForm, ProfileForm, SignUpForm, SubjectForm
 from .grades import GRADE_CHOICES, POINTS, counts_in_gpa, points_for
+from .greetings import pick_greeting
 from .gpa_utils import attempt_key, by_term_breakdown, cumulative_summary, retaken_ids, round_gpa, subjects_summary
 from .models import Assessment, Course, Exam, GPAStart, GPASnapshot, Lecture, Note, SemesterConfig, Subject, Task, UserProfile
 from .assessment_utils import upcoming_assessments
@@ -52,6 +53,7 @@ PAGE_DETAILS = {
 @login_required
 def dashboard(request):
     context = build_dashboard_context(request.user)
+    context["greeting"] = pick_greeting(request.user, request.session)
     context.update({"active_page": "dashboard", "page_title": "Dashboard", "page_subtitle": current_term(), "nav_items": NAV_ITEMS})
     return render(request, "planner/dashboard.html", context)
 
